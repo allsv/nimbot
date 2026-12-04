@@ -87,3 +87,13 @@ test "review fixes: nimble words need a plain dice term":
   let d3 = evaluate(parseRoll("d3 adv", prHomebrew).val, rng)
   check (not d3.ok) and d3.err.msg == "'adv' needs plain dice like 2d6"
   check evaluate(parseRoll("d20+1d6e adv", prHomebrew).val, rng).ok
+
+test "advantage goes to the d20 when there is one":
+  let r = run("1d20+1d6 adv", [4, 15, 3], prHomebrew)
+  check r.total == 18
+  check r.trace.children[1].dice.len == 1
+
+test "without a d20, advantage goes to the first plain term":
+  let r = run("1d4+1d6 adv", [1, 3, 5], prBook)
+  # d4 rolls 1, 3 -> keeps 3 (primary); d6 rolls 5 with no extra die
+  check r.total == 8 and ocMiss notin r.outcomes
