@@ -81,3 +81,29 @@ suite "review fixes":
   test "AI trailers fail":
     check lint("feat: x\n\nGenerated-by: Claude").len > 0
     check lint("feat: x\n\nAssisted-by: Gemini").len > 0
+
+suite "body length":
+  const example = """fix: prevent racing of requests
+
+Introduce a request id and a reference to latest request. Dismiss
+incoming responses other than from latest request.
+
+Remove timeouts which were used to mitigate the racing issue but are
+obsolete now.
+
+Reviewed-by: Z
+Refs: #123"""
+
+  test "the conventional commits example passes":
+    check lint(example).len == 0
+
+  test "a commit body over 300 characters fails":
+    check lint("feat: x\n\n" & "word ".repeat(61)).len > 0
+    check lint("feat: x\n\n" & "word ".repeat(59)).len == 0
+
+  test "trailers do not count":
+    check lint("feat: x\n\n" & "Refs: #123\n".repeat(40)).len == 0
+
+  test "pr descriptions have the same limit":
+    check bodyProblems("Adds the roller.").len == 0
+    check bodyProblems("- " & "word ".repeat(61)).len > 0
