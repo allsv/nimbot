@@ -1,0 +1,5 @@
+#!/bin/sh
+# Falls back to compiling on the fly when `nimble hooks` has not been run.
+if [ -x bin/commitlint ]; then exec bin/commitlint "$1"; fi
+if [ -x bin/commitlint.exe ]; then exec bin/commitlint.exe "$1"; fi
+exec nim r --hints:off tools/commitlint.nim "$1"
