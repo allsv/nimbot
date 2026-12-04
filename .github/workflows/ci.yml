@@ -1,0 +1,48 @@
+name: ci
+
+on:
+  pull_request:
+    branches: [develop, main]
+  push:
+    branches: [develop, main]
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        nim: ['2.2.14', '2.4.2']
+    steps:
+      - uses: actions/checkout@v4
+      - uses: jiro4989/setup-nim-action@v2
+        with:
+          nim-version: ${{ matrix.nim }}
+          repo-token: ${{ secrets.GITHUB_TOKEN }}
+      - run: nimble test -y
+
+  commits:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: jiro4989/setup-nim-action@v2
+        with:
+          nim-version: '2.4.2'
+          repo-token: ${{ secrets.GITHUB_TOKEN }}
+      - run: nim c -d:release --hints:off -o:bin/commitlint tools/commitlint.nim
+      - name: Lint PR title and body
+        env:
+          TITLE: ${{ github.event.pull_request.title }}
+          BODY: ${{ github.event.pull_request.body }}
+        run: |
+          printf '%s' "$TITLE" | bin/commitlint --stdin
+          printf '%s' "$BODY" | bin/commitlint --body --stdin
+      - name: Lint every commit in the PR
+        run: |
+          status=0
+          for sha in $(git rev-list "origin/${{ github.base_ref }}..HEAD" --no-merges); do
+            git log -1 --format=%B "$sha" | bin/commitlint --stdin || status=1
+          done
+          exit $status
