@@ -1,3 +1,17 @@
 nimcache/
 nimblecache/
 htmldocs/
+research/
+playground/
+bin/
+*.exe
+*.wasm
+apps/worker/dist/
+.wrangler/
+node_modules/
+.dev.vars
+.env*
+tests/*
+!tests/*.*
+!tests/*/
+tests/*.exe
