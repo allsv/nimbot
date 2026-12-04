@@ -82,3 +82,23 @@ test "words":
   let r = ok("atk d20+35 dis2", prBook)
   check r.words == {wkAttack, wkDis2}
   check r.profile == prBook
+
+suite "review fixes":
+  test "numbers are 64-bit on every target":
+    check typeof(Node(kind: nkNum).num) is int64
+    check typeof(Roll().target) is int64
+
+  test "nesting and operator limits":
+    check bad("(".repeat(51) & "1" & ")".repeat(51)).msg ==
+      "at most 50 nested levels"
+    check bad("-".repeat(51) & "1").msg == "at most 50 nested levels"
+    check bad("1" & "+1".repeat(201)).msg == "at most 200 operators per roll"
+    check ok("(".repeat(50) & "1" & ")".repeat(50)).expr.kind == nkNum
+
+  test "labels after a space belong to the dice before them":
+    let r = ok("2d6 [fire] + 1d4 [cold]")
+    check r.expr.lhs.label == "fire" and r.expr.rhs.label == "cold"
+    check ok("2d6+3 [fire]").label == "fire"
+
+  test "errors quote whole characters":
+    check bad("2d6 × 2").msg == "unexpected '×'"

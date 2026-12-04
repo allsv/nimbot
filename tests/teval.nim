@@ -73,3 +73,7 @@ test "review focus: errors not crashes":
     "result too large"
   check evalErr("1000d1e") == "at most 10000 dice per roll"
   check evalErr("d6rr6") == "at most 10000 dice per roll"
+
+test "review fixes: totals are 64-bit on every target":
+  check typeof(RollResult().total) is int64
+  check typeof(DieRoll().value) is int64

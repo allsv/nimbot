@@ -79,3 +79,11 @@ test "review focus: runaway vicious d2 stops":
 test "review focus: words need a nimble command":
   check parseRoll("d6 vic", prNone).err.msg ==
     "'vic' only works in /nimroll and /nimraw"
+
+test "review fixes: nimble words need a plain dice term":
+  var rng = initRng(5)
+  let r = evaluate(parseRoll("2d6k1 vic", prHomebrew).val, rng)
+  check (not r.ok) and r.err.msg == "'vic' needs plain dice like 2d6"
+  let d3 = evaluate(parseRoll("d3 adv", prHomebrew).val, rng)
+  check (not d3.ok) and d3.err.msg == "'adv' needs plain dice like 2d6"
+  check evaluate(parseRoll("d20+1d6e adv", prHomebrew).val, rng).ok

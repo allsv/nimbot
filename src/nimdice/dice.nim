@@ -9,7 +9,7 @@ type
     dfFailure, dfCrit, dfMiss, dfNat1, dfNat20, dfVicious
 
   DieRoll* = object
-    value*: int
+    value*: Num
     faces*: seq[int]  ## the physical faces, e.g. [5, 7] for a d% of 57
     sides*: int       ## nominal size, so max is `sides`
     flags*: set[DieFlag]
@@ -19,13 +19,13 @@ type
 
   Trace* = ref object
     node*: Node
-    value*: int
+    value*: Num
     dice*: seq[DieRoll]        ## for dice nodes
     children*: seq[Trace]      ## operands, in order
 
   RollResult* = object
     trace*: Trace
-    total*: int
+    total*: Num
     outcomes*: set[Outcome]
 
   Ctx* = object
@@ -34,6 +34,7 @@ type
     err*: DiceError
     outcomes*: set[Outcome]
     primaryTaken*: bool  ## book rules: the Primary Die is already chosen
+    nimbleTerms*: int    ## dice terms rolled under a profile
 
 func fail*(c: var Ctx, msg: string, pos: int) =
   if not c.failed:
@@ -52,8 +53,9 @@ proc rollOne*[R](c: var Ctx, rng: var R, n: Node): DieRoll =
   result.sides = n.sides
   case n.die
   of dkStd:
-    result.value = c.face(rng, n.sides, n.pos)
-    result.faces = @[result.value]
+    let f = c.face(rng, n.sides, n.pos)
+    result.faces = @[f]
+    result.value = f
   of dkFudge:
     let f = c.face(rng, 6, n.pos)
     result.faces = @[f]

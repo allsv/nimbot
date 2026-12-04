@@ -54,7 +54,7 @@ proc rollNimbleTerm*[R](c: var Ctx, rng: var R, roll: Roll,
         if dfDropped notin d.flags:
           p = i
           break
-      if open: result[p].value = min(result[p].value + 1, n.sides)
+      if open: result[p].value = min(result[p].value + 1, Num(n.sides))
       if result[p].value == n.sides and not noCrit:
         crits.addLast p
       elif result[p].value == 1 and not noMiss:

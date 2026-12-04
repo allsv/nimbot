@@ -6,7 +6,7 @@ import ast, dice, nimble, syntax
 
 export dice
 
-const MaxMagnitude = 1 shl 53
+const MaxMagnitude: Num = 1'i64 shl 53
 
 func modArg(n: Node, kind: ModKind, default: int): (bool, int) =
   for m in n.mods:
@@ -53,7 +53,7 @@ proc rollGeneric[R](c: var Ctx, rng: var R, n: Node): seq[DieRoll] =
     of mkDropHigh: result.dropBy(k, highest = true)
     else: discard
 
-func termValue(n: Node, dice: var seq[DieRoll]): int =
+func termValue(n: Node, dice: var seq[DieRoll]): Num =
   let (counting, atLeast) = n.modArg(mkSuccess, 0)
   if not counting:
     for d in dice:
@@ -78,6 +78,7 @@ proc evalNode[R](c: var Ctx, rng: var R, roll: Roll, n: Node): Trace =
   of nkDice:
     result.dice =
       if roll.profile != prNone and n.die == dkStd and n.mods.len == 0:
+        inc c.nimbleTerms
         c.rollNimbleTerm(rng, roll, n)
       else:
         c.rollGeneric(rng, n)
@@ -121,5 +122,9 @@ proc evaluate*[R](roll: Roll, rng: var R): Res[seq[RollResult]] =
     if roll.hasTarget:
       r.outcomes.incl(if r.total >= roll.target: ocPass else: ocFail)
     results.add r
+  if not c.failed and roll.words.card > 0 and c.nimbleTerms == 0:
+    for w in roll.words:
+      c.fail("'" & taught(w) & "' needs plain dice like 2d6", 0)
+      break
   if c.failed: failure[seq[RollResult]](c.err.msg, c.err.pos)
   else: success(results)

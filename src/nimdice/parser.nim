@@ -1,11 +1,13 @@
 ## Notation text -> `Roll`. Scans the text directly; operator precedence
 ## is a Pratt loop over `BindingPower`.
 
-import std/strutils
+import std/[strutils, unicode]
 import ast, syntax
 
 const
-  MaxNumber = 1_000_000_000_000_000
+  MaxNumber: Num = 1_000_000_000_000_000  # 10^15, below 2^53
+  MaxDepth = 50
+  MaxOperators = 200
   BindingPower = [('+', 10, nkAdd), ('-', 10, nkSub), ('*', 20, nkMul),
                   ('/', 20, nkDiv)]
   PrefixPower = 30
@@ -17,6 +19,7 @@ type
     profile: Profile
     failed: bool
     err: DiceError
+    depth, operators: int
 
 func fail(p: var Parser, msg: string, pos: int) =
   if not p.failed:
@@ -30,14 +33,14 @@ func peek(p: Parser, ahead = 0): char =
 func skipSpaces(p: var Parser) =
   while p.i < p.t.len and p.t[p.i] in Whitespace: inc p.i
 
-func readInt(p: var Parser): int =
+func readInt(p: var Parser): Num =
   ## Reads digits at the cursor; the caller checks there is one.
   let start = p.i
   while p.peek in Digits:
     if result > MaxNumber div 10:
       p.fail("number too large", start)
       return
-    result = result * 10 + (p.peek.ord - '0'.ord)
+    result = result * 10 + Num(p.peek.ord - '0'.ord)
     inc p.i
 
 func wordEnd(p: Parser, n: int): bool =
@@ -89,7 +92,7 @@ func parseMods(p: var Parser, n: Node) =
     p.i += len
     var m = Modifier(kind: kind)
     if p.peek in Digits:
-      m.arg = p.readInt
+      m.arg = int(min(p.readInt, Num(MaxSides)))
       m.hasArg = true
     case kind
     of mkKeep, mkKeepLow:
@@ -103,14 +106,18 @@ func parseMods(p: var Parser, n: Node) =
       if not m.hasArg: p.fail("'s' needs a number, like s8", at)
     else: discard
     n.mods.add m
+  let save = p.i
+  p.skipSpaces
   if p.peek == '[': n.label = p.parseLabel
+  else: p.i = save
 
-func parseDice(p: var Parser, count, start: int): Node =
+func parseDice(p: var Parser, count: Num, start: int): Node =
   inc p.i  # the 'd'
-  result = Node(kind: nkDice, pos: start, count: count)
+  result = Node(kind: nkDice, pos: start)
   if count < 1: p.fail("roll at least one die", start)
   elif count > MaxDicePerTerm:
     p.fail("at most " & $MaxDicePerTerm & " dice in one term", start)
+  else: result.count = int(count)
   case p.peek
   of '%':
     inc p.i
@@ -122,10 +129,10 @@ func parseDice(p: var Parser, count, start: int): Node =
     result.die = dkFudge
   of Digits:
     let at = p.i
-    result.sides = p.readInt
-    if result.sides < 1: p.fail("a die needs at least one side", at)
-    elif result.sides > MaxSides:
-      p.fail("at most " & $MaxSides & " sides", at)
+    let sides = p.readInt
+    if sides < 1: p.fail("a die needs at least one side", at)
+    elif sides > MaxSides: p.fail("at most " & $MaxSides & " sides", at)
+    else: result.sides = int(sides)
     result.die = dieKind(result.sides)
   else:
     p.fail("expected a number of sides after 'd'", p.i)
@@ -138,25 +145,29 @@ func parsePrefix(p: var Parser): Node =
   p.skipSpaces
   let start = p.i
   case p.peek
-  of '-':
+  of '-', '(':
+    inc p.depth
+    if p.depth > MaxDepth:
+      p.fail("at most " & $MaxDepth & " nested levels", start)
+      return Node(kind: nkNum, pos: start)
     inc p.i
-    Node(kind: nkNeg, pos: start, operand: p.parseExpr(PrefixPower))
-  of '(':
-    inc p.i
-    let inner = p.parseExpr(0)
-    p.skipSpaces
-    if p.peek != ')': p.fail("missing ')'", p.i)
-    else: inc p.i
-    inner
+    if p.t[start] == '-':
+      result = Node(kind: nkNeg, pos: start, operand: p.parseExpr(PrefixPower))
+    else:
+      result = p.parseExpr(0)
+      p.skipSpaces
+      if p.peek != ')': p.fail("missing ')'", p.i)
+      else: inc p.i
+    dec p.depth
   of 'd':
-    p.parseDice(1, start)
+    result = p.parseDice(1, start)
   of Digits:
     let n = p.readInt
-    if p.peek == 'd': p.parseDice(n, start)
-    else: Node(kind: nkNum, pos: start, num: n)
+    result = if p.peek == 'd': p.parseDice(n, start)
+             else: Node(kind: nkNum, pos: start, num: n)
   else:
     p.fail("expected a number, a die or '('", start)
-    Node(kind: nkNum, pos: start)
+    result = Node(kind: nkNum, pos: start)
 
 func parseExpr(p: var Parser, minPower: int): Node =
   result = p.parsePrefix
@@ -167,6 +178,10 @@ func parseExpr(p: var Parser, minPower: int): Node =
     for (op, power, kind) in BindingPower:
       if p.peek == op and power > minPower:
         let at = p.i
+        inc p.operators
+        if p.operators > MaxOperators:
+          p.fail("at most " & $MaxOperators & " operators per roll", at)
+          return
         inc p.i
         let rhs = p.parseExpr(power)
         result = case kind
@@ -214,13 +229,15 @@ func parseRoll*(text: string, profile: Profile): Res[Roll] =
       roll.hasTarget = true
     elif p.peek == 'x' and p.peek(1) in Digits:
       inc p.i
-      roll.repeat = p.readInt
-      if roll.repeat < 1 or roll.repeat > MaxRepeat:
+      let n = p.readInt
+      if n < 1 or n > MaxRepeat:
         p.fail("at most " & $MaxRepeat & " repeats", at)
+      else: roll.repeat = int(n)
     elif p.peek == '[':
       roll.label = p.parseLabel
     elif not p.parseWord(roll):
-      p.fail("unexpected '" & p.t[p.i] & "'", at)
+      p.fail("unexpected '" & p.t[p.i ..< p.i + p.t.runeLenAt(p.i)] & "'",
+             at)
   if p.failed: failure[Roll](p.err.msg, p.err.pos)
   else: success(roll)
 

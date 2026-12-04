@@ -11,6 +11,8 @@ const
   MaxLabel* = 100
 
 type
+  Num* = int64  ## every roll value; `int` is 32-bit on wasm32
+
   Profile* = enum
     prNone, prHomebrew, prBook
 
@@ -33,7 +35,7 @@ type
     pos*: int
     case kind*: NodeKind
     of nkNum:
-      num*: int
+      num*: Num
     of nkDice:
       count*, sides*: int
       die*: DieKind
@@ -48,7 +50,7 @@ type
     expr*: Node
     profile*: Profile
     words*: set[WordKind]
-    target*: int
+    target*: Num
     hasTarget*: bool
     repeat*: int
     label*: string
