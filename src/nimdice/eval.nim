@@ -2,7 +2,7 @@
 ## roller `R` that has `proc roll(r: var R, sides: int): int` (1..sides).
 
 import std/math
-import ast, dice, syntax
+import ast, dice, nimble, syntax
 
 export dice
 
@@ -77,7 +77,10 @@ proc evalNode[R](c: var Ctx, rng: var R, roll: Roll, n: Node): Trace =
     result.value = n.num
   of nkDice:
     result.dice =
-      c.rollGeneric(rng, n)
+      if roll.profile != prNone and n.die == dkStd and n.mods.len == 0:
+        c.rollNimbleTerm(rng, roll, n)
+      else:
+        c.rollGeneric(rng, n)
     result.value = termValue(n, result.dice)
   of nkNeg:
     let x = c.evalNode(rng, roll, n.operand)
@@ -110,9 +113,11 @@ proc evaluate*[R](roll: Roll, rng: var R): Res[seq[RollResult]] =
   var results: seq[RollResult]
   for _ in 1..roll.repeat:
     c.outcomes = {}
+    c.primaryTaken = false
     let t = c.evalNode(rng, roll, roll.expr)
     if c.failed: break
     var r = RollResult(trace: t, total: t.value, outcomes: c.outcomes)
+    if ocMiss in r.outcomes: r.total = 0  # a book miss has no effect
     if roll.hasTarget:
       r.outcomes.incl(if r.total >= roll.target: ocPass else: ocFail)
     results.add r

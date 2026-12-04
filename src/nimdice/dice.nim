@@ -33,6 +33,7 @@ type
     failed*: bool
     err*: DiceError
     outcomes*: set[Outcome]
+    primaryTaken*: bool  ## book rules: the Primary Die is already chosen
 
 func fail*(c: var Ctx, msg: string, pos: int) =
   if not c.failed:
