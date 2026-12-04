@@ -1,6 +1,6 @@
 version     = "0.1.0"
 author      = "allsv"
-description = "Dice roller, test GUI and Discord bot for Nimble TTRPG"
+description = "Dice notation parser and roller for any dice-based TTRPG, with Nimble rules"
 license     = "Unlicense"
 srcDir      = "src"
 
