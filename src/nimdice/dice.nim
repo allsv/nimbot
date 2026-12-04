@@ -35,6 +35,7 @@ type
     outcomes*: set[Outcome]
     primaryTaken*: bool  ## book rules: the Primary Die is already chosen
     nimbleTerms*: int    ## dice terms rolled under a profile
+    advTerm*: Node       ## the one term advantage words apply to
 
 func fail*(c: var Ctx, msg: string, pos: int) =
   if not c.failed:

@@ -20,6 +20,7 @@ type
     failed: bool
     err: DiceError
     depth, operators: int
+    gluedWords: set[WordKind]  ## non-advantage words glued to a die
 
 func fail(p: var Parser, msg: string, pos: int) =
   if not p.failed:
@@ -106,6 +107,22 @@ func parseMods(p: var Parser, n: Node) =
       if not m.hasArg: p.fail("'s' needs a number, like s8", at)
     else: discard
     n.mods.add m
+  # Words glued to a die chain (`2d6advvic`); advantage words stay with
+  # this die, the others describe the whole roll.
+  while not p.failed:
+    let (found, kind, len) = matchWord(p.t, p.i)
+    if not found: break
+    if not p.wordEnd(len) and not matchWord(p.t, p.i + len)[0]: break
+    if p.profile == prNone:
+      p.fail("'" & p.t[p.i ..< p.i + len] &
+             "' only works in /nimroll and /nimraw", p.i)
+    elif kind notin {wkAdv .. wkDis3}:
+      p.gluedWords.incl kind
+    elif n.mods.len > 0 or n.die != dkStd:
+      p.fail("'" & taught(kind) & "' needs plain dice like 2d6", p.i)
+    else:
+      n.advWords.incl kind
+    p.i += len
   let save = p.i
   p.skipSpaces
   if p.peek == '[': n.label = p.parseLabel
@@ -238,6 +255,7 @@ func parseRoll*(text: string, profile: Profile): Res[Roll] =
     elif not p.parseWord(roll):
       p.fail("unexpected '" & p.t[p.i ..< p.i + p.t.runeLenAt(p.i)] & "'",
              at)
+  roll.words.incl p.gluedWords
   if p.failed: failure[Roll](p.err.msg, p.err.pos)
   else: success(roll)
 
@@ -260,6 +278,7 @@ func `$`*(n: Node): string =
     for m in n.mods:
       s.add taught(m.kind)
       if m.hasArg: s.add $m.arg
+    for w in n.advWords: s.add taught(w)
     if n.label.len > 0: s.add "[" & n.label & "]"
     s
   of nkNeg:
