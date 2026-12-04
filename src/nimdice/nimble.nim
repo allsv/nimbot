@@ -24,7 +24,10 @@ proc followUp[R](c: var Ctx, rng: var R, n: Node,
 proc rollNimbleTerm*[R](c: var Ctx, rng: var R, roll: Roll,
                         n: Node): seq[DieRoll] =
   ## Rolls a plain dice term under the roll's profile.
-  let level = if n == c.advTerm: advLevel(roll.words) else: 0
+  let level =
+    if n.advWords.card > 0: advLevel(n.advWords)
+    elif n == c.advTerm: advLevel(roll.words)
+    else: 0
   for _ in 1..n.count + abs(level):
     result.add c.rollOne(rng, n)
   result.dropBy(abs(level), highest = level < 0)

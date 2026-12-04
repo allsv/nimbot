@@ -40,6 +40,7 @@ type
       count*, sides*: int
       die*: DieKind
       mods*: seq[Modifier]
+      advWords*: set[WordKind]  ## advantage glued to this die
       label*: string
     of nkAdd, nkSub, nkMul, nkDiv:
       lhs*, rhs*: Node
