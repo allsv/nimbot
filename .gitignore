@@ -11,5 +11,7 @@ apps/worker/dist/
 node_modules/
 .dev.vars
 .env*
-tests/t*
-!tests/t*.nim
+tests/*
+!tests/*.*
+!tests/*/
+tests/*.exe

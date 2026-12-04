@@ -50,3 +50,34 @@ suite "attribution":
     check attributionProblems("").len == 0
     check attributionProblems("Adds the roller.").len == 0
     check attributionProblems("🤖 Generated with Claude Code").len > 0
+
+suite "review fixes":
+  test "squash suffix does not count toward header length":
+    check lint("feat: " & "x".repeat(66) & " (#123)").len == 0
+
+  test "long git generated headers pass":
+    check lint("Revert \"feat: " & "x".repeat(70) & "\"").len == 0
+    check lint("fixup! feat: " & "x".repeat(70)).len == 0
+    check lint("Merge remote-tracking branch 'origin/feat/some-long-" &
+               "feature-name' into develop").len == 0
+    check lint("Reapply \"feat: add roller\"").len == 0
+
+  test "human co-authors with AI-like names or emails pass":
+    check lint("feat: x\n\nCo-authored-by: Ana <ana@googlemail.com>").len == 0
+    check lint("feat: x\n\nCo-authored-by: Claude Dupont " &
+               "<claude.dupont@example.fr>").len == 0
+
+  test "AI co-authors by email or bot name fail":
+    check lint("feat: x\n\nCo-authored-by: Copilot " &
+               "<175728472+Copilot@users.noreply.github.com>").len > 0
+    check lint("feat: x\n\nCo-authored-by: x <bot@openai.com>").len > 0
+
+  test "ordinary sentences are not attribution":
+    check lint("feat: x\n\nThe file was generated with a script; " &
+               "see AI notes").len == 0
+    check lint("feat: x\n\nRegenerated with the openai-compatible " &
+               "client removed").len == 0
+
+  test "AI trailers fail":
+    check lint("feat: x\n\nGenerated-by: Claude").len > 0
+    check lint("feat: x\n\nAssisted-by: Gemini").len > 0
