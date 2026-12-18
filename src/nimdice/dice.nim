@@ -1,6 +1,7 @@
 ## Dice rolls and the per-roll context shared by the generic and Nimble
 ## rules.
 
+import std/algorithm
 import ast
 
 type
@@ -80,15 +81,14 @@ proc rollOne*[R](c: var Ctx, rng: var R, n: Node): DieRoll =
 
 func dropBy*(dice: var seq[DieRoll], count: int, highest: bool) =
   ## Drops `count` live dice, lowest (or highest) first, earliest on ties.
-  for _ in 1..count:
-    var pick = -1
-    for i, d in dice:
-      if dfDropped in d.flags: continue
-      if pick < 0 or (highest and d.value > dice[pick].value) or
-          (not highest and d.value < dice[pick].value):
-        pick = i
-    if pick < 0: return
-    dice[pick].flags.incl dfDropped
+  # Sorting (value, index) pairs keeps roll order among equal values.
+  var order: seq[(Num, int)]
+  for i, d in dice:
+    if dfDropped notin d.flags:
+      order.add ((if highest: -d.value else: d.value), i)
+  order.sort()
+  for k in 0 ..< min(count, order.len):
+    dice[order[k][1]].flags.incl dfDropped
 
 func alive*(dice: seq[DieRoll]): int =
   for d in dice:

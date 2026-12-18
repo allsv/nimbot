@@ -84,3 +84,26 @@ suite "review fixes":
     check "2d6 \\* 2" in m.blocks[1].markdown
     let e = runCommand("/roll 2d6+```", rng)
     check e.blocks[0].markdown.count("```") == 2
+
+suite "audit fixes":
+  test "the calculation keeps brackets the notation needs":
+    var sc = Scripted(values: @[1])
+    check "· 10 - ([1] + 2)" in runCommand("/roll 10-(d4+2)", sc).blocks[1].markdown
+    var sc2 = Scripted(values: @[1, 1])
+    check "· -([1, 1] + 3)" in runCommand("/roll -(2d6+3)", sc2).blocks[1].markdown
+    var sc3 = Scripted(values: @[2])
+    check "· 20 - (10 - [2])" in runCommand("/roll 20-(10-d4)", sc3).blocks[1].markdown
+    var sc4 = Scripted(values: @[3])
+    check "· 12 / (6 / [3])" in runCommand("/roll 12/(6/d4)", sc4).blocks[1].markdown
+    var sc5 = Scripted(values: @[3])
+    check "· 1 + [3] - 2" in runCommand("/roll 1+d4-2", sc5).blocks[1].markdown
+
+  test "only the shown dice are prepared":
+    var rng = initRng(5)
+    let m = runCommand("/roll 1000d6 x10", rng)
+    check m.blocks[0].dice.len == 40 and m.blocks[0].more == 9960
+
+  test "a roll without dice has no dice block":
+    var rng = initRng(6)
+    let m = runCommand("/roll 5", rng)
+    check m.blocks.len == 2 and m.blocks[0].kind == bkText

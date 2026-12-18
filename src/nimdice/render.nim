@@ -28,19 +28,33 @@ func state(d: DieRoll): DieState =
   elif dfDropped in d.flags: dsDropped
   else: dsNeutral
 
-func collectDice(t: Trace, views: var seq[DieView]) =
+func collectDice(t: Trace, views: var seq[DieView], more: var int) =
+  ## The first `MaxDiceShown` faces; the rest are only counted.
   if t.node.kind == nkDice:
     for d in t.dice:
-      let specs = faceSpecsFor(d, t.node.die)
-      for i, (found, spec) in specs:
-        views.add DieView(face: if found: spec.key else: "",
-                          text: $d.faces[i], state: d.state)
-  for c in t.children: collectDice(c, views)
+      if views.len >= MaxDiceShown:
+        more += d.faces.len
+        continue
+      for i, (found, spec) in faceSpecsFor(d, t.node.die):
+        if views.len < MaxDiceShown:
+          views.add DieView(face: if found: spec.key else: "",
+                            text: $d.faces[i], state: d.state)
+        else: inc more
+  for c in t.children: collectDice(c, views, more)
 
 func dieText(d: DieRoll): string =
   if dfDropped in d.flags: "~~" & $d.value & "~~"
   elif dfCrit in d.flags: "**" & $d.value & "**"
   else: $d.value
+
+func calcText(t: Trace): string
+
+func operand(t: Trace, parent: Node, right = false): string =
+  ## Brackets by the same rule as the notation (`$` in parser.nim).
+  result = calcText(t)
+  if t.node.power < parent.power or
+      (right and t.node.power == parent.power):
+    result = "(" & result & ")"
 
 func calcText(t: Trace): string =
   case t.node.kind
@@ -51,20 +65,15 @@ func calcText(t: Trace): string =
     if t.dice.len > MaxCalcDice:
       parts.add "… +" & $(t.dice.len - MaxCalcDice)
     "[" & parts.join(", ") & "]"
-  of nkNeg: "-" & calcText(t.children[0])
+  of nkNeg: "-" & operand(t.children[0], t.node)
   of nkAdd, nkSub, nkMul, nkDiv:
     let op = case t.node.kind
       of nkAdd: " + "
       of nkSub: " - "
       of nkMul: " \\* "
       else: " / "
-    var sides: array[2, string]
-    for i in 0..1:
-      sides[i] = calcText(t.children[i])
-      if t.node.kind in {nkMul, nkDiv} and
-          t.children[i].node.kind in {nkAdd, nkSub}:
-        sides[i] = "(" & sides[i] & ")"
-    sides[0] & op & sides[1]
+    operand(t.children[0], t.node) & op &
+      operand(t.children[1], t.node, right = true)
 
 func labels(outcomes: set[Outcome]): string =
   var parts: seq[string]
@@ -88,12 +97,13 @@ func renderRoll*(command: string, roll: Roll,
   result = Message(command: command)
   var all: set[Outcome]
   var views: seq[DieView]
+  var more = 0
   var md: string
   let notation = escapeMd($roll)
   if results.len > 1: md = "-# " & notation
   for r in results:
     all.incl r.outcomes
-    collectDice(r.trace, views)
+    collectDice(r.trace, views, more)
     let tags = labels(r.outcomes)
     if results.len == 1:
       md = "## Total " & $r.total
@@ -104,10 +114,8 @@ func renderRoll*(command: string, roll: Roll,
       md.add "**Total " & $r.total & "**"
       if tags.len > 0: md.add "  " & tags
       md.add " · " & calcText(r.trace)
-  var dice = Block(kind: bkDice)
-  dice.more = max(0, views.len - MaxDiceShown)
-  dice.dice = views[0 ..< min(views.len, MaxDiceShown)]
-  result.blocks.add dice
+  if views.len > 0:
+    result.blocks.add Block(kind: bkDice, dice: views, more: more)
   result.blocks.add Block(kind: bkText, markdown: capped(md))
   result.accent = accentOf(all)
   let again = "roll:" & command & " " & $roll

@@ -10,10 +10,6 @@ type
     title*: string
     desc*: string
 
-func profileOf(name: string): (bool, Profile) =
-  for c in Commands:
-    if "/" & c.name == name: return (true, c.profile)
-
 func suggest*(line: string, limit = 8): seq[Suggestion] =
   ## Commands while the first word is typed, then letters and words.
   if not line.startsWith("/"): return
