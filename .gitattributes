@@ -2,3 +2,5 @@
 * text=auto
 .githooks/* text eol=lf
 assets/fonts/*.otf binary
+assets/**/*.png binary
+assets/fonts/*.ttf binary
