@@ -19,6 +19,10 @@ func parseSpans(s: string): seq[Span] =
       result.add cur
       cur.text = ""
   while i < s.len:
+    if s[i] == '\\' and i + 1 < s.len and s[i + 1] in {'\\', '*', '_', '~', '`', '|', '>', '#'}:
+      cur.text.add s[i + 1]
+      i += 2
+      continue
     var marker = ""
     if s.continuesWith("**", i): marker = "**"
     elif s.continuesWith("~~", i): marker = "~~"
@@ -29,7 +33,9 @@ func parseSpans(s: string): seq[Span] =
       of "~~": not cur.strike
       of "*": not cur.italic
       else: false
-    if marker.len > 0 and (not opening or closing >= 0):
+    # An opening marker hugs its text, as in Discord: "2 * 3" stays literal.
+    let hugs = i + marker.len < s.len and s[i + marker.len] != ' '
+    if marker.len > 0 and (not opening or (closing >= 0 and hugs)):
       flush()
       case marker
       of "**": cur.bold = not cur.bold

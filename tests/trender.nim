@@ -28,10 +28,11 @@ test "nat 1 and pass or fail":
   var sc2 = Scripted(values: @[12])
   check "PASS" in runCommand("/roll d20 vs 10", sc2).blocks[1].markdown
 
-test "repeats give one dice and text block each":
+test "repeats share one dice block and one text block":
   var sc = Scripted(values: @[1, 2, 3])
   let m = runCommand("/roll d6 x3", sc)
-  check m.blocks.len == 3 * 2 + 1
+  check m.blocks.len == 3
+  check m.blocks[1].markdown.count("Total ") == 3
 
 test "review focus: huge rolls stay readable":
   var rng = initRng(1)
@@ -58,3 +59,28 @@ test "no roll again button past discord's 100-character limit":
   var rng = initRng(1)
   let m = runCommand("/roll " & "1+".repeat(60) & "1", rng)
   check m.blocks[^1].kind != bkButtons
+
+suite "review fixes":
+  test "huge calculations are capped":
+    var rng = initRng(2)
+    for line in ["/roll 1000d1000kh1", "/roll 10d1000*1000d1000"]:
+      let m = runCommand(line, rng)
+      var size = 0
+      for b in m.blocks: size += b.markdown.len
+      check size <= 3500
+      check "… +" in m.blocks[1].markdown
+
+  test "a hundred repeats stay within discord's component limit":
+    var rng = initRng(3)
+    let m = runCommand("/roll d6 x100", rng)
+    check m.blocks.len == 3
+    check m.blocks[0].dice.len == 40 and m.blocks[0].more == 60
+    check m.blocks[1].markdown.count("Total ") == 100
+
+  test "labels and operators are escaped":
+    var rng = initRng(4)
+    let m = runCommand("/roll 2d6*2 [**hi**]", rng)
+    check "\\*\\*hi\\*\\*" in m.blocks[1].markdown
+    check "2d6 \\* 2" in m.blocks[1].markdown
+    let e = runCommand("/roll 2d6+```", rng)
+    check e.blocks[0].markdown.count("```") == 2

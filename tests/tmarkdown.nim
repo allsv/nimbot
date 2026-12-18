@@ -22,3 +22,7 @@ test "code fences are literal lines":
   check lines[0] == (lsCode, @[sp("2d6+")])
   check lines[1] == (lsCode, @[sp("    ^")])
   check lines[2] == (lsBody, @[sp("expected")])
+
+test "spaced asterisks are operators, escapes are literal":
+  check parseLine("2d6 * 2 * 3")[1] == @[sp("2d6 * 2 * 3")]
+  check parseLine("\\*\\*hi\\*\\*")[1] == @[sp("**hi**")]

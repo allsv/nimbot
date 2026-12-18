@@ -6,6 +6,21 @@ import ast, dice, faces, message, parser
 const
   MaxDiceShown* = 40
   MaxCustomId = 100  # Discord's custom_id limit
+  MaxCalcDice = 20   # dice listed per term in the calculation
+  MaxMarkdown = 3500 # under Discord's 4000-character text limit
+
+func escapeMd(s: string): string =
+  ## Typed text shown as-is, not as markdown.
+  for c in s:
+    if c in {'\\', '*', '_', '~', '`', '|', '>', '#'}: result.add '\\'
+    result.add c
+
+func capped(md: string): string =
+  ## Cuts long markdown on a character boundary.
+  if md.len <= MaxMarkdown: return md
+  var i = MaxMarkdown - 1
+  while i > 0 and (ord(md[i]) and 0xC0) == 0x80: dec i
+  md[0 ..< i] & "…"
 
 func state(d: DieRoll): DieState =
   if dfCrit in d.flags or dfNat20 in d.flags: dsPositive
@@ -32,14 +47,16 @@ func calcText(t: Trace): string =
   of nkNum: $t.node.num
   of nkDice:
     var parts: seq[string]
-    for d in t.dice: parts.add d.dieText
+    for d in t.dice[0 ..< min(t.dice.len, MaxCalcDice)]: parts.add d.dieText
+    if t.dice.len > MaxCalcDice:
+      parts.add "… +" & $(t.dice.len - MaxCalcDice)
     "[" & parts.join(", ") & "]"
   of nkNeg: "-" & calcText(t.children[0])
   of nkAdd, nkSub, nkMul, nkDiv:
     let op = case t.node.kind
       of nkAdd: " + "
       of nkSub: " - "
-      of nkMul: " * "
+      of nkMul: " \\* "
       else: " / "
     var sides: array[2, string]
     for i in 0..1:
@@ -66,22 +83,32 @@ func accentOf(outcomes: set[Outcome]): Accent =
 
 func renderRoll*(command: string, roll: Roll,
                  results: seq[RollResult]): Message =
-  ## One dice block and one text block per result, then "Roll again".
+  ## One dice block, one text block, then "Roll again". Repeats share both
+  ## blocks so a message stays within Discord's component limit.
   result = Message(command: command)
   var all: set[Outcome]
+  var views: seq[DieView]
+  var md: string
+  let notation = escapeMd($roll)
+  if results.len > 1: md = "-# " & notation
   for r in results:
     all.incl r.outcomes
-    var views: seq[DieView]
     collectDice(r.trace, views)
-    var dice = Block(kind: bkDice)
-    dice.more = max(0, views.len - MaxDiceShown)
-    dice.dice = views[0 ..< min(views.len, MaxDiceShown)]
-    result.blocks.add dice
-    var md = "## Total " & $r.total
     let tags = labels(r.outcomes)
-    if tags.len > 0: md.add "\n" & tags
-    md.add "\n-# " & $roll & " · " & calcText(r.trace)
-    result.blocks.add Block(kind: bkText, markdown: md)
+    if results.len == 1:
+      md = "## Total " & $r.total
+      if tags.len > 0: md.add "\n" & tags
+      md.add "\n-# " & notation & " · " & calcText(r.trace)
+    else:
+      if md.len > 0: md.add "\n"
+      md.add "**Total " & $r.total & "**"
+      if tags.len > 0: md.add "  " & tags
+      md.add " · " & calcText(r.trace)
+  var dice = Block(kind: bkDice)
+  dice.more = max(0, views.len - MaxDiceShown)
+  dice.dice = views[0 ..< min(views.len, MaxDiceShown)]
+  result.blocks.add dice
+  result.blocks.add Block(kind: bkText, markdown: capped(md))
   result.accent = accentOf(all)
   let again = "roll:" & command & " " & $roll
   if again.len <= MaxCustomId:
@@ -90,7 +117,9 @@ func renderRoll*(command: string, roll: Roll,
 
 func renderError*(command, input: string, err: DiceError): Message =
   ## The input with a marker under the offending character, then the error.
-  let md = "```\n" & input & "\n" & " ".repeat(err.pos) & "^\n```\n" &
+  # A fence inside the input would end the code block early.
+  let safe = input.replace("```", "``\u200B`")
+  let md = "```\n" & safe & "\n" & " ".repeat(err.pos) & "^\n```\n" &
            err.msg
   Message(accent: acNegative, command: command,
           blocks: @[Block(kind: bkText, markdown: md)])
