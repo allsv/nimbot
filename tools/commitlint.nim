@@ -9,6 +9,7 @@ const
   GitHeaders = ["Merge ", "Revert \"", "Reapply \"", "fixup! ", "squash! ",
                 "amend! "]
   MaxHeader = 72
+  MaxBody = 300
   Scissors = "# ------------------------ >8"
   AiWords = ["claude", "gemini", "chatgpt", "copilot", "openai", "gpt", "ai"]
   # Names alone cannot tell "Claude Dupont" from Claude; emails can.
@@ -52,6 +53,30 @@ proc attributionProblems*(text: string): seq[string] =
         coAuthor:
       result.add "AI attribution is not allowed: " & line.strip
 
+func isTrailer(line: string): bool =
+  ## `Token: value` or `Token #value`, as git trailers are written.
+  var i = 0
+  while i < line.len and line[i] in {'A'..'Z', 'a'..'z', '-'}: inc i
+  i > 0 and i + 1 < line.len and
+    (line[i] == ':' or (line[i] == ' ' and line[i + 1] == '#'))
+
+proc bodyProblems*(body: string): seq[string] =
+  ## Body prose, trailers left out, must stay a few sentences.
+  var paragraphs = @[newSeq[string]()]
+  for line in body.splitLines:
+    if line.strip.len == 0:
+      if paragraphs[^1].len > 0: paragraphs.add newSeq[string]()
+    else: paragraphs[^1].add line.strip
+  if paragraphs[^1].len == 0: paragraphs.setLen(paragraphs.len - 1)
+  if paragraphs.len > 0 and paragraphs[^1].allIt(it.isTrailer):
+    paragraphs.setLen(paragraphs.len - 1)
+  var size = 0
+  for para in paragraphs:
+    for line in para: size += line.len
+  if size > MaxBody:
+    result.add "body is " & $size & " characters; keep it under " &
+      $MaxBody & ", a few sentences"
+
 proc withoutSquashSuffix(header: string): string =
   ## GitHub appends " (#N)" when it squash-merges a pull request.
   result = header
@@ -90,13 +115,16 @@ proc lint*(message: string): seq[string] =
   while lines.len > 0 and lines[0].strip.len == 0: lines.delete(0)
   if lines.len == 0:
     return @["commit message is empty"]
-  result = headerProblems(lines[0]) & attributionProblems(lines.join("\n"))
+  result = headerProblems(lines[0]) &
+    attributionProblems(lines.join("\n")) &
+    bodyProblems(lines[1 .. ^1].join("\n"))
 
 when isMainModule:
   import std/os
   let body = paramCount() >= 1 and paramStr(1) == "--body"
   let source = if paramCount() >= 1: paramStr(paramCount()) else: ""
   let text = if source == "--stdin": stdin.readAll else: readFile(source)
-  let problems = if body: attributionProblems(text) else: lint(text)
+  let problems =
+    if body: attributionProblems(text) & bodyProblems(text) else: lint(text)
   for p in problems: echo p
   if problems.len > 0: quit(1)

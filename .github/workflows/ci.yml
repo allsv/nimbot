@@ -22,6 +22,13 @@ jobs:
           nim-version: ${{ matrix.nim }}
           repo-token: ${{ secrets.GITHUB_TOKEN }}
       - run: nimble test -y
+      # wasm32 has a 32-bit int; run the suite as a 32-bit build too
+      - run: sudo apt-get update && sudo apt-get install -y gcc-multilib
+      - name: Tests as a 32-bit build
+        run: |
+          for t in tests/t*.nim; do
+            nim c -r --hints:off --cpu:i386 --passC:-m32 --passL:-m32               --path:src "$t"
+          done
 
   commits:
     if: github.event_name == 'pull_request'
