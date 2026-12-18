@@ -17,7 +17,9 @@ const
   Gap = 8.0'f32
   HeaderH = 30.0'f32
   InputH = 40.0'f32
-  TrayH = 50.0'f32
+  TrayH = 92.0'f32
+  # Avatar, accent bar and card padding beside a message's dice.
+  CardChrome = 140.0'f32
   RowH = 37.0'f32
 
 var
@@ -28,6 +30,7 @@ var
   rng: Rng
   baked: HashSet[string]
   pending: string  # a "Roll again" line to run after this frame
+  follow: bool     # scroll the feed to its end on the next frame
 
 proc useDiceDir*(dir: string) =
   ## Which faces have images; the others show as number chips.
@@ -45,6 +48,7 @@ proc setInput*(line: string) =
 proc submit*() =
   if input.strip.len > 0:
     feed.add runCommand(input, rng)
+    follow = true
     setInput("")
 
 func tintFor(s: DieState): ColorRGBX =
@@ -123,23 +127,29 @@ proc drawMessage(i: int, m: Message) =
             let bid = id & " block " & $b
             case blk.kind
             of bkDice:
-              group bid:
-                layout LeftToRight
-                itemSpacing 4
-                hug()
-                for k, d in blk.dice:
-                  if d.face in baked:
-                    image "dice/" & d.face, tintFor(d.state)
-                  else:
-                    text bid & " chip " & $k:
-                      font "Bold"
-                      tint tintFor(d.state)
-                      characters d.text
-                if blk.more > 0:
-                  text bid & " more":
-                    font "Small"
-                    tint Muted
-                    characters "+" & $blk.more & " more"
+              # silky has no wrapping layout, so rows are cut by width.
+              let perRow = max(1, int((sk.size.x - CardChrome) / (DiceSize + 4)))
+              var row = 0
+              while row * perRow < blk.dice.len:
+                group bid & " row " & $row:
+                  layout LeftToRight
+                  itemSpacing 4
+                  hug()
+                  for k in row * perRow ..< min(blk.dice.len, (row + 1) * perRow):
+                    let d = blk.dice[k]
+                    if d.face in baked:
+                      image "dice/" & d.face, tintFor(d.state)
+                    else:
+                      text bid & " chip " & $k:
+                        font "Bold"
+                        tint tintFor(d.state)
+                        characters d.text
+                inc row
+              if blk.more > 0:
+                text bid & " more":
+                  font "Small"
+                  tint Muted
+                  characters "+" & $blk.more & " more"
             of bkText:
               for l, (style, spans) in parseBlock(blk.markdown):
                 drawSpans(bid & " line " & $l, style, spans)
@@ -171,21 +181,29 @@ proc drawPicker(options: seq[Suggestion]) =
 
 proc drawTray() =
   group "tray":
-    layout LeftToRight
+    layout TopToBottom
     itemSpacing 6
     fillWidth()
     hugHeight()
     horizontalPadding 8
     verticalPadding 6
-    for s in TraySides:
-      button "d" & $s:
-        setInput(addDie(input, s))
-    for w in TrayWords:
-      button w:
-        setInput(toggleWord(input, w))
-    for (name, label) in Profiles:
-      button label:
-        setInput(setCommand(input, name))
+    group "tray dice":
+      layout LeftToRight
+      itemSpacing 6
+      hug()
+      for s in TraySides:
+        button "d" & $s:
+          setInput(addDie(input, s))
+    group "tray rules":
+      layout LeftToRight
+      itemSpacing 6
+      hug()
+      for w in TrayWords:
+        button w:
+          setInput(toggleWord(input, w))
+      for (name, label) in Profiles:
+        button label:
+          setInput(setCommand(input, name))
 
 proc focusInput() =
   # The command line keeps the keyboard, as Discord's message box does.
@@ -228,9 +246,24 @@ proc frame*() =
   if pending.len > 0:
     feed.add runCommand(pending, rng)
     pending = ""
+    follow = true
   sk.endUi()
+  if follow:
+    # Like Discord, a new result scrolls into view.
+    for id, state in frameStates:
+      if id.endsWith("feed"):
+        state.scrollPos.y = max(0'f32, state.contentSize.y - feedH)
+        follow = false
   focusInput()
   window.swapBuffers()
+
+proc skin(colour: ColorRGBX, patch: int): Image =
+  ## A rounded box for silky's 9-patch widget frames.
+  let side = patch * 2 + 2
+  result = newImage(side, side)
+  let ctx = newContext(result)
+  ctx.fillStyle = colour.color
+  ctx.fillRoundedRect(rect(0, 0, side.float32, side.float32), (patch - 2).float32)
 
 proc setup*(diceDir = "assets/dice") =
   ## Builds the atlas, opens the window and seeds the roller.
@@ -249,6 +282,16 @@ proc setup*(diceDir = "assets/dice") =
     if fileExists(f):
       discard builder.addImage("shape/d" & $s,
                                readImage(f).resize(ShapeSize, ShapeSize))
+  for (key, colour, patch) in [
+      ("button", Neutral, 8), ("button.hover", Hover, 8),
+      ("button.down", Field, 8), ("button.disabled", Surface, 8),
+      ("button.error", Negative, 8), ("frame", Background, 6),
+      ("textbox", Field, 6), ("textbox.disabled", Surface, 6),
+      ("textbox.error", Negative, 6), ("scrollbar", Neutral, 4),
+      ("scrollbar.track", Surface, 4), ("header", Surface, 6),
+      ("header.hover", Field, 6), ("header.dragging", Field, 6),
+      ("dropdown", Field, 6), ("tooltip", Surface, 6), ("window", Surface, 14)]:
+    discard builder.addImage(key & ".9patch", skin(colour, patch))
   let glyphs = AsciiGlyphs & ExtraGlyphs
   builder.addFont("assets/fonts/NotoSans-Regular.ttf", "Default", 15, glyphs)
   builder.addFont("assets/fonts/NotoSans-Bold.ttf", "Bold", 15, glyphs)

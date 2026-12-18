@@ -24,7 +24,9 @@ task bake, "Bake the dice face images":
 task enby, "Run the enby GUI":
   if not dirExists("assets/dice") or listFiles("assets/dice").len == 0:
     exec "nim r -d:release --hints:off --path:src tools/bake.nim assets/dice"
-  exec "nim r -d:release --hints:off --path:src apps/enby/enby.nim"
+  # Builds bin/enby first; run that directly afterwards to skip the compile.
+  exec "nim c -d:release --hints:off --path:src -o:bin/enby apps/enby/enby.nim"
+  exec (when defined(windows): "bin\\enby" else: "bin/enby")
 
 task test, "Run the tests":
   # nimble's own test runner cannot see silky installed at a commit

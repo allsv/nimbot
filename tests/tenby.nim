@@ -64,6 +64,43 @@ test "review focus: a narrow window keeps input and tray on screen":
   reset()
   window.size = ivec2(400, 640)
   window.pumpFrame(sk)
-  let tray = sk.semantic.root.findByText("d20", "Button")
-  check tray != nil and tray.rect.x + tray.rect.w <= 400
+  for label in ["d20", "book"]:
+    let b = sk.semantic.root.findByText(label, "Button")
+    check b != nil and b.rect.x + b.rect.w <= 400
   window.size = ivec2(1000, 640)
+
+test "skins for silky widgets are in the atlas":
+  for key in ["button.9patch", "button.hover.9patch", "button.down.9patch",
+              "frame.9patch", "textbox.9patch", "scrollbar.9patch",
+              "scrollbar.track.9patch"]:
+    check key in sk.atlas.entries
+
+test "the feed follows new results":
+  reset()
+  for i in 1..6:
+    setInput("/roll d6")
+    submit()
+    window.pumpFrame(sk)
+  window.pumpFrame(sk)
+  let feedNode = sk.semantic.root.findByName("feed")
+  var last: SemanticNode
+  proc walk(n: SemanticNode) =
+    if n == nil: return
+    if n.text.startsWith("Total "): last = n
+    for c in n.children: walk(c)
+  walk(sk.semantic.root)
+  check last != nil and feedNode != nil
+  check last.rect.y + last.rect.h <= feedNode.rect.y + feedNode.rect.h + 1
+
+test "the dice row wraps inside the window":
+  reset()
+  setInput("/roll 40d6")
+  submit()
+  window.pumpFrame(sk)
+  var widest = 0'f32
+  proc walk(n: SemanticNode) =
+    if n == nil: return
+    if n.kind == "Image": widest = max(widest, n.rect.x + n.rect.w)
+    for c in n.children: walk(c)
+  walk(sk.semantic.root)
+  check widest <= 1000
