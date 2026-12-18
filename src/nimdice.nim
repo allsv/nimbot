@@ -1,5 +1,7 @@
 ## nimdice public API.
 
-import nimdice/[ast, dice, eval, nimble, parser, rng, syntax]
+import nimdice/[ast, commands, dice, eval, faces, message, nimble, parser,
+               render, rng, syntax]
 
-export ast, dice, eval, nimble, parser, rng, syntax
+export ast, commands, dice, eval, faces, message, nimble, parser, render,
+  rng, syntax
