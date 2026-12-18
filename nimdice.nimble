@@ -1,3 +1,5 @@
+import std/strutils
+
 version     = "0.1.0"
 author      = "allsv"
 description = "Dice notation parser and roller for any dice-based TTRPG, with Nimble rules"
@@ -5,6 +7,9 @@ license     = "Unlicense"
 srcDir      = "src"
 
 requires "nim >= 2.2.14"
+requires "silky"
+requires "pixie >= 6.1.0"
+requires "harfnim >= 0.4.0"
 
 task hooks, "Build the commit linter and enable the git hooks":
   exec "nim c -d:release --hints:off -o:bin/commitlint tools/commitlint.nim"
@@ -12,3 +17,20 @@ task hooks, "Build the commit linter and enable the git hooks":
 
 task bench, "Run benchmarks":
   exec "nim r -d:danger --hints:off --path:src bench/brng.nim"
+
+task bake, "Bake the dice face images":
+  exec "nim r -d:release --hints:off --path:src tools/bake.nim assets/dice"
+
+task enby, "Run the enby GUI":
+  if not dirExists("assets/dice") or listFiles("assets/dice").len == 0:
+    exec "nim r -d:release --hints:off --path:src tools/bake.nim assets/dice"
+  # Builds bin/enby first; run that directly afterwards to skip the compile.
+  exec "nim c -d:release --hints:off --path:src -o:bin/enby apps/enby/enby.nim"
+  exec (when defined(windows): "bin\\enby" else: "bin/enby")
+
+task test, "Run the tests":
+  # nimble's own test runner cannot see silky installed at a commit
+  for f in listFiles("tests"):
+    let name = f.rsplit({'/', '\\'}, 1)[^1]
+    if name.startsWith("t") and name.endsWith(".nim"):
+      exec "nim c -r --hints:off --path:src " & f
