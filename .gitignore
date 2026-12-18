@@ -6,7 +6,6 @@ playground/
 bin/
 *.exe
 *.wasm
-apps/worker/dist/
 .wrangler/
 node_modules/
 .dev.vars
