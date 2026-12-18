@@ -129,5 +129,5 @@ func renderError*(command, input: string, err: DiceError): Message =
   let safe = input.replace("```", "``\u200B`")
   let md = "```\n" & safe & "\n" & " ".repeat(err.pos) & "^\n```\n" &
            err.msg
-  Message(accent: acNegative, command: command,
+  Message(accent: acNegative, command: command, isError: true,
           blocks: @[Block(kind: bkText, markdown: md)])

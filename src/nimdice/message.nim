@@ -27,3 +27,4 @@ type
     accent*: Accent
     command*: string
     blocks*: seq[Block]
+    isError*: bool  ## a typo or limit, shown only to whoever typed it
