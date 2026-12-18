@@ -102,3 +102,18 @@ suite "review fixes":
 
   test "errors quote whole characters":
     check bad("2d6 × 2").msg == "unexpected '×'"
+
+test "advantage glued to a die belongs to that die":
+  let r = ok("1d20 + 1d6adv", prHomebrew)
+  check r.expr.rhs.advWords == {wkAdv}
+  check r.words == {}
+  check $r == "d20 + d6adv"
+  check bad("d6adv").msg == "'adv' only works in /nimroll and /nimraw"
+  check bad("2d6eadv", prHomebrew).msg == "'adv' needs plain dice like 2d6"
+
+test "several words glued to a die":
+  let r = ok("2d6advvic", prHomebrew)
+  check r.expr.advWords == {wkAdv} and r.words == {wkVicious}
+  check $r == "2d6adv vic"
+  check ok("2d6vicadv", prHomebrew).expr.advWords == {wkAdv}
+  check ok("1d20adv2dis", prHomebrew).expr.advWords == {wkAdv2, wkDis}

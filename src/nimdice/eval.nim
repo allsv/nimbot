@@ -69,6 +69,27 @@ func termValue(n: Node, dice: var seq[DieRoll]): Num =
       d.flags.incl dfFailure
       dec result
 
+func isNimbleTerm(roll: Roll, n: Node): bool =
+  n.kind == nkDice and roll.profile != prNone and n.die == dkStd and
+    n.mods.len == 0
+
+func advTerm(roll: Roll): Node =
+  ## Advantage goes to the d20 check if there is one, else to the first
+  ## plain term (the one holding the Primary Die).
+  var terms: seq[Node]
+  var stack = @[roll.expr]
+  while stack.len > 0:
+    let n = stack.pop
+    case n.kind
+    of nkDice:
+      if roll.isNimbleTerm(n): terms.add n
+    of nkNeg: stack.add n.operand
+    of nkAdd, nkSub, nkMul, nkDiv: stack.add [n.rhs, n.lhs]
+    of nkNum: discard
+  for n in terms:
+    if n.sides == 20 and wkAttack notin roll.words: return n
+  if terms.len > 0: terms[0] else: nil
+
 proc evalNode[R](c: var Ctx, rng: var R, roll: Roll, n: Node): Trace =
   result = Trace(node: n)
   if c.failed: return
@@ -77,7 +98,7 @@ proc evalNode[R](c: var Ctx, rng: var R, roll: Roll, n: Node): Trace =
     result.value = n.num
   of nkDice:
     result.dice =
-      if roll.profile != prNone and n.die == dkStd and n.mods.len == 0:
+      if roll.isNimbleTerm(n):
         inc c.nimbleTerms
         c.rollNimbleTerm(rng, roll, n)
       else:
@@ -110,7 +131,7 @@ proc evalNode[R](c: var Ctx, rng: var R, roll: Roll, n: Node): Trace =
 
 proc evaluate*[R](roll: Roll, rng: var R): Res[seq[RollResult]] =
   ## Rolls `roll` once per repeat; every die counts toward the budget.
-  var c = Ctx(budget: MaxDicePerRoll)
+  var c = Ctx(budget: MaxDicePerRoll, advTerm: advTerm(roll))
   var results: seq[RollResult]
   for _ in 1..roll.repeat:
     c.outcomes = {}
