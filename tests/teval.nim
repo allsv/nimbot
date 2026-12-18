@@ -71,9 +71,19 @@ test "review focus: errors not crashes":
   check evalErr("d6/0") == "division by zero"
   check evalErr("1000d1000000*1000d1000000*1000d1000000") ==
     "result too large"
-  check evalErr("1000d1e") == "at most 10000 dice per roll"
-  check evalErr("d6rr6") == "at most 10000 dice per roll"
+  check evalErr("1000d6 x11") == "at most 10000 dice per roll"
 
 test "review fixes: totals are 64-bit on every target":
   check typeof(RollResult().total) is int64
   check typeof(DieRoll().value) is int64
+
+test "audit fixes: drops pick the earliest die on ties":
+  let low = run("4d6dl2", [3, 1, 1, 5])
+  check dfDropped in low.trace.dice[1].flags and dfDropped in low.trace.dice[2].flags
+  check low.total == 8
+  let high = run("3d6dh", [6, 2, 6])
+  check dfDropped in high.trace.dice[0].flags
+  check dfDropped notin high.trace.dice[2].flags
+  let keep = run("4d6k2", [4, 6, 4, 1])
+  check keep.total == 10
+  check dfDropped in keep.trace.dice[0].flags and dfDropped notin keep.trace.dice[2].flags

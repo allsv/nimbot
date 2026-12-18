@@ -341,12 +341,9 @@ proc divider(id: string) =
     tint DividerC
 
 proc currentRules(): string =
-  let cmd = input.strip.split(' ')[0].strip(chars = {'/'})
+  let profile = profileOf(input.strip.split(' ')[0])[1]
   for (name, label) in Profiles:
-    if cmd == name or (name == "nimroll" and cmd in ["vroll", "nroll"]) or
-        (name == "nimraw" and cmd == "nraw"):
-      return label
-  "roll"
+    if profileOf("/" & name)[1] == profile: return label
 
 proc drawTrayDice() =
   group "tray dice":

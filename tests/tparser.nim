@@ -117,3 +117,15 @@ test "several words glued to a die":
   check $r == "2d6adv vic"
   check ok("2d6vicadv", prHomebrew).expr.advWords == {wkAdv}
   check ok("1d20adv2dis", prHomebrew).expr.advWords == {wkAdv2, wkDis}
+
+test "audit fixes: rolls that never stop are typos":
+  check bad("d6e1").msg == "'e' would never stop; use e2 or more"
+  check bad("d6e1").pos == 2
+  check bad("d1e").msg == "'e' would never stop; use e2 or more"
+  check bad("d6!!1").msg == "'ec' would never stop; use ec2 or more"
+  check bad("d6rr6").msg == "'rr' would never stop on a d6; use rr5 or less"
+  check bad("d6rr6").pos == 2
+  check bad("d1rr").msg == "'rr' would never stop on a d1; use rr0 or less"
+  discard ok("d6e2")
+  discard ok("d6rr5")
+  discard ok("d%rr99")

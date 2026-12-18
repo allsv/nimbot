@@ -105,6 +105,14 @@ func parseMods(p: var Parser, n: Node) =
       if drop >= n.count: p.fail("drop fewer dice than you roll", at)
     of mkSuccess:
       if not m.hasArg: p.fail("'s' needs a number, like s8", at)
+    of mkExplode, mkCompound:
+      if (if m.hasArg: m.arg else: n.sides) < 2:
+        p.fail("'" & taught(kind) & "' would never stop; use " &
+               taught(kind) & "2 or more", at)
+    of mkRerollAll:
+      if (if m.hasArg: m.arg else: 1) >= n.sides:
+        p.fail("'rr' would never stop on a d" & $n.sides & "; use rr" &
+               $(n.sides - 1) & " or less", at)
     else: discard
     n.mods.add m
   # Words glued to a die chain (`2d6advvic`); advantage words stay with
@@ -259,7 +267,8 @@ func parseRoll*(text: string, profile: Profile): Res[Roll] =
   if p.failed: failure[Roll](p.err.msg, p.err.pos)
   else: success(roll)
 
-func power(n: Node): int =
+func power*(n: Node): int =
+  ## Binding strength, for printing brackets only where needed.
   case n.kind
   of nkAdd, nkSub: 10
   of nkMul, nkDiv: 20
