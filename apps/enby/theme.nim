@@ -1,0 +1,27 @@
+## enby's colours: Discord's dark gradient look plus the outcome palette.
+
+import std/math
+import chroma
+
+const
+  Background* = rgbx(0x1A, 0x13, 0x25, 255)
+  Surface* = rgbx(0x26, 0x1E, 0x31, 255)
+  Field* = rgbx(0x2E, 0x26, 0x3A, 255)
+  Text* = rgbx(0xDB, 0xDE, 0xE1, 255)
+  Muted* = rgbx(0x94, 0x9B, 0xA4, 255)
+  Neutral* = rgbx(0x4E, 0x50, 0x58, 255)
+  Positive* = rgbx(0x56, 0xB4, 0xE9, 255)
+  Negative* = rgbx(0xE6, 0x9F, 0x00, 255)
+  Dropped* = rgbx(0x4D, 0x4E, 0x50, 89)  # text colour at 35%
+
+func channel(c: uint8): float32 =
+  let s = c.float32 / 255
+  if s <= 0.03928: s / 12.92 else: pow((s + 0.055) / 1.055, 2.4)
+
+func luminance(c: ColorRGBX): float32 =
+  0.2126 * channel(c.r) + 0.7152 * channel(c.g) + 0.0722 * channel(c.b)
+
+func contrast*(a, b: ColorRGBX): float32 =
+  ## WCAG contrast ratio between two opaque colours.
+  let (x, y) = (luminance(a), luminance(b))
+  (max(x, y) + 0.05) / (min(x, y) + 0.05)

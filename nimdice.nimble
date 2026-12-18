@@ -1,3 +1,5 @@
+import std/strutils
+
 version     = "0.1.0"
 author      = "allsv"
 description = "Dice notation parser and roller for any dice-based TTRPG, with Nimble rules"
@@ -5,7 +7,7 @@ license     = "Unlicense"
 srcDir      = "src"
 
 requires "nim >= 2.2.14"
-requires "https://github.com/treeform/silky#b3bd457b072d91050689dff74405b60e3d248d03"
+requires "silky"
 requires "pixie >= 6.1.0"
 requires "harfnim >= 0.4.0"
 
@@ -23,3 +25,10 @@ task enby, "Run the enby GUI":
   if not dirExists("assets/dice") or listFiles("assets/dice").len == 0:
     exec "nim r -d:release --hints:off --path:src tools/bake.nim assets/dice"
   exec "nim r -d:release --hints:off --path:src apps/enby/enby.nim"
+
+task test, "Run the tests":
+  # nimble's own test runner cannot see silky installed at a commit
+  for f in listFiles("tests"):
+    let name = f.rsplit({'/', '\\'}, 1)[^1]
+    if name.startsWith("t") and name.endsWith(".nim"):
+      exec "nim c -r --hints:off --path:src " & f

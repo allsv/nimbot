@@ -21,6 +21,11 @@ jobs:
         with:
           nim-version: ${{ matrix.nim }}
           repo-token: ${{ secrets.GITHUB_TOKEN }}
+      # silky and windy are used at commits newer than their registry tags
+      - run: |
+          nimble install -y "windy@#77d0dc8659c2fc6ca4a987bfbde6493101f5245a"
+          nimble install -y "silky@#d21168ea3f142bef54b8dca208b1d67b4c98f275"
+          nimble install -d -y
       - run: nimble test -y
       # wasm32 has a 32-bit int; run the suite as a 32-bit build too
       - run: sudo apt-get update && sudo apt-get install -y gcc-multilib
