@@ -1,0 +1,56 @@
+## A rendered `Message` as a Discord interaction response in Components V2.
+
+import std/[json, tables, unicode]
+import nimdice/message
+import emojis
+
+const
+  ComponentsV2 = 1 shl 15
+  Ephemeral = 1 shl 6
+  MaxText = 4000  # Discord's limit across all text in one message
+  CountRoom = " +10000 more".len
+  # The accent bar matches enby's outcome colours (apps/enby/theme.nim).
+  AccentColour: array[Accent, int] = [0, 0x56B4E9, 0xE69F00]
+
+func diceLine(b: Block, ids: Table[string, string], room: int): string =
+  ## The dice as emojis, or as numbers when a face has no emoji. Dice that
+  ## would pass `room` characters join the "+N more" count.
+  var more = b.more
+  for i, d in b.dice:
+    let name = emojiName(d.face, d.state)
+    let id = if d.face.len > 0: ids.getOrDefault(name) else: ""
+    let piece = if id.len > 0: "<:" & name & ":" & id & ">"
+                else: "`" & d.text & "`"
+    if result.len + 1 + piece.len + CountRoom > room:
+      more += b.dice.len - i
+      break
+    if result.len > 0: result.add ' '
+    result.add piece
+  if more > 0:
+    if result.len > 0: result.add ' '
+    result.add "+" & $more & " more"
+
+func toResponse*(m: Message, ids: Table[string, string],
+                 ephemeral = false): string =
+  ## The whole interaction response: one container holding the dice, the
+  ## text and the buttons.
+  var textLen = 0
+  for b in m.blocks:
+    if b.kind == bkText: textLen += b.markdown.runeLen
+  var inner = newJArray()
+  for b in m.blocks:
+    case b.kind
+    of bkDice:
+      inner.add %*{"type": 10, "content": diceLine(b, ids, MaxText - textLen)}
+    of bkText:
+      inner.add %*{"type": 10, "content": b.markdown}
+    of bkButtons:
+      var row = newJArray()
+      for (label, customId) in b.buttons:
+        row.add %*{"type": 2, "style": 2, "label": label,
+                   "custom_id": customId}
+      inner.add %*{"type": 1, "components": row}
+  let box = %*{"type": 17, "components": inner}
+  if m.accent != acNeutral: box["accent_color"] = %AccentColour[m.accent]
+  let flags = ComponentsV2 or (if ephemeral: Ephemeral else: 0)
+  $(%*{"type": 4, "data": {"flags": flags, "components": [box]}})
