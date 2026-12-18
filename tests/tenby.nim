@@ -48,6 +48,8 @@ test "the picker lists matching commands":
   check sk.semantic.root.findByText("Commands matching /nim") != nil
   check sk.semantic.root.findByText("/nimroll", "Button") != nil
   check sk.semantic.root.findByText("/nimraw", "Button") != nil
+  window.clickButton(sk, "/nimraw")
+  check input.startsWith("/nimraw")
 
 test "review focus: missing dice images fall back to number chips":
   let empty = getTempDir() / "enby-no-dice"
@@ -64,7 +66,7 @@ test "review focus: a narrow window keeps input and tray on screen":
   reset()
   window.size = ivec2(400, 640)
   window.pumpFrame(sk)
-  for label in ["d20", "book"]:
+  for label in ["d20", "vic", "roll"]:
     let b = sk.semantic.root.findByText(label, "Button")
     check b != nil and b.rect.x + b.rect.w <= 400
   window.size = ivec2(1000, 640)
@@ -104,3 +106,40 @@ test "the dice row wraps inside the window":
     for c in n.children: walk(c)
   walk(sk.semantic.root)
   check widest <= 1000
+
+test "a result's avatar, dice and text never overlap":
+  reset()
+  setInput("/roll 2d6")
+  submit()
+  window.pumpFrame(sk)
+  window.pumpFrame(sk)
+  var parts: seq[SemanticNode]
+  proc walk(n: SemanticNode) =
+    if n == nil: return
+    if n.kind in ["Die", "Avatar"] or n.text.startsWith("Total ") or
+        n.text == "nimbot":
+      parts.add n
+    for c in n.children: walk(c)
+  walk(sk.semantic.root)
+  var dice: seq[SemanticNode]
+  for p in parts:
+    if p.kind == "Die": dice.add p
+  check dice.len == 2
+  check dice[0].rect.y == dice[1].rect.y
+  for i in 0 ..< parts.len:
+    for j in i + 1 ..< parts.len:
+      let (a, b) = (parts[i].rect, parts[j].rect)
+      let apart = a.x + a.w <= b.x or b.x + b.w <= a.x or
+                  a.y + a.h <= b.y or b.y + b.h <= a.y
+      if not apart: echo "overlap: ", parts[i].kind, " ", parts[i].text,
+                         " / ", parts[j].kind, " ", parts[j].text
+      check apart
+
+test "the rules pill switches between roll, homebrew and book":
+  reset()
+  setInput("/roll 2d6")
+  window.pumpFrame(sk)
+  window.clickButton(sk, "roll")
+  window.pumpFrame(sk)
+  window.clickButton(sk, "book")
+  check input == "/nimraw 2d6"
