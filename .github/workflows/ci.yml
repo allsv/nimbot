@@ -32,6 +32,8 @@ jobs:
       - name: Tests as a 32-bit build
         run: |
           for t in tests/t*.nim; do
+            # the GUI never ships to wasm, so its tests stay 64-bit
+            [ "$t" = tests/tenby.nim ] && continue
             nim c -r --hints:off --cpu:i386 --passC:-m32 --passL:-m32               --path:src "$t"
           done
 
