@@ -35,12 +35,21 @@ jobs:
       # fluffy is silky's untagged dependency, which that install skips.
       - if: steps.nimble-cache.outputs.cache-hit != 'true'
         run: |
+          # GitHub clones fail now and then; a half-done clone is dropped
+          retry() {
+            for i in 1 2 3; do
+              "$@" && return
+              rm -rf ~/.nimble/pkgcache
+              sleep 15
+            done
+            return 1
+          }
           cd "$RUNNER_TEMP"
-          nimble install -y --useSystemNim "windy@#77d0dc8659c2fc6ca4a987bfbde6493101f5245a"
-          nimble install -y --useSystemNim "silky@#d21168ea3f142bef54b8dca208b1d67b4c98f275"
-          nimble install -y --useSystemNim fluffy
+          retry nimble install -y --useSystemNim "windy@#77d0dc8659c2fc6ca4a987bfbde6493101f5245a"
+          retry nimble install -y --useSystemNim "silky@#d21168ea3f142bef54b8dca208b1d67b4c98f275"
+          retry nimble install -y --useSystemNim fluffy
           cd "$GITHUB_WORKSPACE"
-          nimble install -d -y
+          retry nimble install -d -y
       - run: nimble test -y
       # wasm32 has a 32-bit int; run the suite as a 32-bit build too
       - run: sudo apt-get update && sudo apt-get install -y gcc-multilib
