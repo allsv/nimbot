@@ -1,0 +1,60 @@
+import std/[strutils, unittest]
+import nimdice/[commands, message, rng]
+import scripted
+
+test "crit result":
+  var sc = Scripted(values: @[6, 2, 4])
+  let m = runCommand("/nimroll d6", sc)
+  check m.command == "/nimroll"
+  check m.accent == acPositive
+  check m.blocks[0].dice[0].face == "d6-6"
+  check m.blocks[0].dice[0].state == dsPositive
+  check "## Total 8" in m.blocks[1].markdown
+  check "★ CRIT" in m.blocks[1].markdown
+  check "-# d6 · [**6**, 2]" in m.blocks[1].markdown
+  check m.blocks[^1].buttons[0] == ("Roll again", "roll:/nimroll d6")
+
+test "dropped dice are struck":
+  var sc = Scripted(values: @[6, 1, 3, 2])
+  let m = runCommand("/roll 4d6dl", sc)
+  check "[6, ~~1~~, 3, 2]" in m.blocks[1].markdown
+  check m.blocks[0].dice[1].state == dsDropped
+  check m.accent == acNeutral
+
+test "nat 1 and pass or fail":
+  var sc = Scripted(values: @[1, 15])
+  let m = runCommand("/nimraw d20+4 dis", sc)
+  check m.accent == acNegative and "✖ NAT 1" in m.blocks[1].markdown
+  var sc2 = Scripted(values: @[12])
+  check "PASS" in runCommand("/roll d20 vs 10", sc2).blocks[1].markdown
+
+test "repeats give one dice and text block each":
+  var sc = Scripted(values: @[1, 2, 3])
+  let m = runCommand("/roll d6 x3", sc)
+  check m.blocks.len == 3 * 2 + 1
+
+test "review focus: huge rolls stay readable":
+  var rng = initRng(1)
+  let m = runCommand("/roll 1000d6", rng)
+  check m.blocks[0].dice.len == 40 and m.blocks[0].more == 960
+  check "## Total" in m.blocks[1].markdown
+
+test "review focus: not a command":
+  var rng = initRng(1)
+  for line in ["2d6", "/foo 2d6"]:
+    let m = runCommand(line, rng)
+    check m.accent == acNegative
+    check "Start with /roll, /nimroll or /nimraw" in m.blocks[0].markdown
+
+test "review focus: error marker under the character":
+  var rng = initRng(1)
+  let m = runCommand("/roll 2d6+", rng)
+  check m.accent == acNegative
+  check "2d6+\n    ^" in m.blocks[0].markdown
+  check "expected a number, a die or '('" in m.blocks[0].markdown
+  check m.blocks.len == 1
+
+test "no roll again button past discord's 100-character limit":
+  var rng = initRng(1)
+  let m = runCommand("/roll " & "1+".repeat(60) & "1", rng)
+  check m.blocks[^1].kind != bkButtons
