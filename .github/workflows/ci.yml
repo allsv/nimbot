@@ -21,10 +21,20 @@ jobs:
         with:
           nim-version: ${{ matrix.nim }}
           repo-token: ${{ secrets.GITHUB_TOKEN }}
+      # ~24 git clones per run fail often; reuse the installed packages
+      - id: nimble-cache
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.nimble/pkgs2
+            ~/.nimble/nimbledata2.json
+            ~/.nimble/packages_official.json
+          key: nimble-${{ runner.os }}-${{ matrix.nim }}-${{ hashFiles('nimdice.nimble', '.github/workflows/ci.yml') }}
       # silky and windy are used at commits newer than their registry tags.
       # Inside the project nimble resolves only, so install them from outside;
       # fluffy is silky's untagged dependency, which that install skips.
-      - run: |
+      - if: steps.nimble-cache.outputs.cache-hit != 'true'
+        run: |
           cd "$RUNNER_TEMP"
           nimble install -y --useSystemNim "windy@#77d0dc8659c2fc6ca4a987bfbde6493101f5245a"
           nimble install -y --useSystemNim "silky@#d21168ea3f142bef54b8dca208b1d67b4c98f275"
