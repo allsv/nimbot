@@ -6,7 +6,7 @@ description = "Dice notation parser and roller for any dice-based TTRPG, with Ni
 license     = "Unlicense"
 srcDir      = "src"
 
-requires "nim >= 2.2.14"
+requires "nim >= 2.4.2"
 requires "silky"
 requires "pixie >= 6.1.0"
 requires "harfnim >= 0.4.0"
