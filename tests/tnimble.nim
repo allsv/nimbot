@@ -12,10 +12,10 @@ proc run(s: string, dice: openArray[int], p: Profile): RollResult =
   check sc.values.len == 0
 
 test "advantage levels cancel":
-  check advLevel({wkAdv}) == 1
-  check advLevel({wkAdv3, wkDis}) == 2
-  check advLevel({wkDis2}) == -2
-  check advLevel({}) == 0
+  check advLevel(1, 0) == 1
+  check advLevel(3, 1) == 2
+  check advLevel(0, 2) == -2
+  check advLevel(0, 0) == 0
 
 test "check: advantage keeps the high d20, nat 20 flagged":
   let r = run("d20+3 adv", [4, 20], prHomebrew)
@@ -105,3 +105,13 @@ test "glued advantage picks the term":
 
 test "glued advantage and disadvantage cancel on their die":
   check run("1d20adv2dis", [3, 17], prHomebrew).total == 17
+
+test "advantage goes to any level":
+  # five extra d20s, the five lowest dropped
+  check run("d20 adv5", [3, 9, 1, 17, 4, 12], prHomebrew).total == 17
+  check run("d20 dis4", [8, 2, 15, 11, 19], prBook).total == 2
+
+test "review focus: advantage dice count toward the term's limit":
+  var rng = initRng(1)
+  let r = evaluate(parseRoll("1000d6 adv", prHomebrew).val, rng)
+  check (not r.ok) and r.err.msg == "at most 1000 dice in one term"

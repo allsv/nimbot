@@ -4,16 +4,8 @@
 import std/deques
 import ast, dice, syntax
 
-func advLevel*(words: set[WordKind]): int =
-  ## +1..+3 for advantage, -1..-3 for disadvantage; they cancel level for
-  ## level.
-  var adv, dis = 0
-  if wkAdv in words: adv = 1
-  if wkAdv2 in words: adv = 2
-  if wkAdv3 in words: adv = 3
-  if wkDis in words: dis = 1
-  if wkDis2 in words: dis = 2
-  if wkDis3 in words: dis = 3
+func advLevel*(adv, dis: int): int =
+  ## Advantage minus disadvantage: they cancel level for level.
   adv - dis
 
 proc followUp[R](c: var Ctx, rng: var R, n: Node,
@@ -25,9 +17,12 @@ proc rollNimbleTerm*[R](c: var Ctx, rng: var R, roll: Roll,
                         n: Node): seq[DieRoll] =
   ## Rolls a plain dice term under the roll's profile.
   let level =
-    if n.advWords.card > 0: advLevel(n.advWords)
-    elif n == c.advTerm: advLevel(roll.words)
+    if n.adv + n.dis > 0: advLevel(n.adv, n.dis)
+    elif n == c.advTerm: advLevel(roll.adv, roll.dis)
     else: 0
+  if n.count + abs(level) > MaxDicePerTerm:
+    c.fail("at most " & $MaxDicePerTerm & " dice in one term", n.pos)
+    return
   for _ in 1..n.count + abs(level):
     result.add c.rollOne(rng, n)
   result.dropBy(abs(level), highest = level < 0)
