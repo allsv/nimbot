@@ -145,3 +145,22 @@ test "the rules pill switches between roll, homebrew and book":
   window.pumpFrame(sk)
   window.clickButton(sk, "book")
   check input == "/nimraw 2d6"
+
+test "repeats are rows with a visible divider between them":
+  reset()
+  setInput("/roll 2d6 x3")
+  submit()
+  window.pumpFrame(sk)
+  window.pumpFrame(sk)
+  var dividers, dice: seq[SemanticNode]
+  proc walk(n: SemanticNode) =
+    if n == nil: return
+    if n.kind == "Divider": dividers.add n
+    if n.kind == "Die": dice.add n
+    for c in n.children: walk(c)
+  walk(sk.semantic.root)
+  check dice.len == 6 and dividers.len == 2
+  for k, d in dividers:
+    # wide enough to see, and between the rows it separates
+    check d.rect.w >= 80 and d.rect.h >= 1
+    check d.rect.y > dice[2 * k].rect.y and d.rect.y < dice[2 * k + 2].rect.y

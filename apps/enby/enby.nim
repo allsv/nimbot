@@ -163,9 +163,26 @@ proc drawText(bid, md: string) =
       drawSpans(bid & " line " & $l, style, spans)
       inc l
 
+proc perRow(): int =
+  ## Dice that fit beside the avatar; silky has no wrapping layout.
+  max(1, int((winW - CardChrome) / (DiceSize + 6)))
+
+proc rowWidth(m: Message): float32 =
+  ## The widest dice row or text line, for dividers in a card that hugs
+  ## its content.
+  result = 120
+  for blk in m.blocks:
+    case blk.kind
+    of bkDice:
+      result = max(result, float32(min(blk.dice.len, perRow())) *
+                           (DiceSize + 6))
+    of bkText:
+      for line in blk.markdown.splitLines:
+        result = max(result, sk.getTextSize("Default", line).x)
+    else: discard
+
 proc drawDice(bid: string, blk: Block) =
-  # silky has no wrapping layout, so rows are cut by width.
-  let perRow = max(1, int((winW - CardChrome) / (DiceSize + 6)))
+  let perRow = perRow()
   var row = 0
   while row * perRow < blk.dice.len:
     group bid & " row " & $row:
@@ -253,8 +270,8 @@ proc drawMessage(i: int, m: Message) =
           of bkText: drawText(bid, blk.markdown)
           of bkSeparator:
             rectangle bid:
-              height 1
-              fillWidth()
+              semanticKind "Divider"
+              size rowWidth(m), 1
               tint DividerC
           of bkButtons:
             group bid:
