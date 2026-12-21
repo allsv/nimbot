@@ -56,10 +56,10 @@ test "outcomes colour the accent bar":
   var m = msg
   m.accent = acPositive
   check parseJson(toResponse(m, ids))["data"]["components"][0][
-    "accent_color"].getInt == 0x56B4E9
+    "accent_color"].getInt == 0xA970CB
   m.accent = acNegative
   check parseJson(toResponse(m, ids))["data"]["components"][0][
-    "accent_color"].getInt == 0xE69F00
+    "accent_color"].getInt == 0xFF3D3F
 
 test "errors can be shown only to the person who typed them":
   var rng = initRng(1)

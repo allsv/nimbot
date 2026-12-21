@@ -4,14 +4,15 @@ import std/[algorithm, base64, json, os, strutils]
 import pixie
 import nimdice/[faces, message]
 import ../apps/nimbot/emojis
+import ../apps/enby/theme
 
 const
-  # enby's hues, darkened until each has 3:1 contrast on Discord's dark
-  # and light themes; dropped dice are also cut through.
+  # Each has 3:1 contrast on Discord's dark and light themes; outcomes use
+  # enby's palette, and dropped dice are also cut through.
   StateColours*: array[DieState, ColorRGBX] = [
     rgbx(0x90, 0x92, 0x94, 255),  # neutral
-    rgbx(0x44, 0x8F, 0xBA, 255),  # positive
-    rgbx(0xB5, 0x7D, 0x00, 255),  # negative
+    Positive,
+    Negative,
     rgbx(0x7C, 0x7E, 0x80, 255)]  # dropped
   Size = 128
   MaxBytes = 256 * 1024  # Discord's emoji size limit

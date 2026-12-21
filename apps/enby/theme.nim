@@ -19,8 +19,10 @@ const
   Text* = rgbx(0xDB, 0xDE, 0xE1, 255)
   Muted* = rgbx(0x94, 0x9B, 0xA4, 255)
   Neutral* = rgbx(0x4E, 0x50, 0x58, 255)
-  Positive* = rgbx(0x56, 0xB4, 0xE9, 255)
-  Negative* = rgbx(0xE6, 0x9F, 0x00, 255)
+  # Lilac-breasted Roller lilac and Scarlet Macaw red (birdcolors): 3:1 on
+  # Discord's dark and light themes and apart for every colour blindness.
+  Positive* = rgbx(0xA9, 0x70, 0xCB, 255)
+  Negative* = rgbx(0xFF, 0x3D, 0x3F, 255)
   Dropped* = rgbx(0x4D, 0x4E, 0x50, 89)  # text colour at 35%
 
 func channel(c: uint8): float32 =

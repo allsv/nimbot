@@ -34,3 +34,9 @@ test "emoji images are tinted, and dropped dice are cut through":
   # the cut runs corner to corner, so the centre is clear only when dropped
   check emojiImage(face, dsDropped)[64, 64].a == 0
   check emojiImage(face, dsNeutral)[64, 64] == StateColours[dsNeutral]
+
+test "crits are lilac and misses red, the same in enby and Discord":
+  check StateColours[dsPositive] == rgbx(0xA9, 0x70, 0xCB, 255)
+  check StateColours[dsNegative] == rgbx(0xFF, 0x3D, 0x3F, 255)
+  check theme.Positive == StateColours[dsPositive]
+  check theme.Negative == StateColours[dsNegative]
