@@ -35,7 +35,7 @@ task bot, "Build the bot's WebAssembly for the Worker":
 
 # Both need DISCORD_APP_ID set; they ask for the bot token with hidden typing
 # unless DISCORD_TOKEN is set.
-task register, "Register the slash commands with Discord":
+task register, "Register the slash commands for every server and account":
   exec "nim r -d:ssl --hints:off --path:src tools/register.nim"
 
 task emojis, "Bake and upload the dice emojis to Discord":
