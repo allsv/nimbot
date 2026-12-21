@@ -93,8 +93,11 @@ func labels(outcomes: set[Outcome]): string =
   parts.join("  ")
 
 func accentOf(outcomes: set[Outcome]): Accent =
-  if outcomes * {ocMiss, ocNat1, ocFail} != {}: acNegative
-  elif outcomes * {ocCrit, ocNat20, ocPass} != {}: acPositive
+  ## Crits and misses outrank passes and fails; bad outranks good.
+  if outcomes * {ocMiss, ocNat1} != {}: acMiss
+  elif outcomes * {ocCrit, ocNat20} != {}: acCrit
+  elif ocFail in outcomes: acFail
+  elif ocPass in outcomes: acPass
   else: acNeutral
 
 func addDice(blocks: var seq[Block], t: Trace, limit: int) =
@@ -149,5 +152,5 @@ func renderError*(command, input: string, err: DiceError): Message =
   let safe = input.replace("```", "``\u200B`")
   let md = "```\n" & safe & "\n" & " ".repeat(err.pos) & "^\n```\n" &
            err.msg
-  Message(accent: acNegative, command: command, isError: true,
+  Message(accent: acMiss, command: command, isError: true,
           blocks: @[Block(kind: bkText, markdown: md)])

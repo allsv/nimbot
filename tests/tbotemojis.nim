@@ -40,3 +40,8 @@ test "crits are lilac and misses red, the same in enby and Discord":
   check StateColours[dsNegative] == rgbx(0xFF, 0x3D, 0x3F, 255)
   check theme.Positive == StateColours[dsPositive]
   check theme.Negative == StateColours[dsNegative]
+
+test "pass and fail colours read on both Discord themes":
+  for c in [Pass, Fail]:
+    check contrast(c, rgbx(0x31, 0x33, 0x38, 255)) >= 3.0
+    check contrast(c, rgbx(255, 255, 255, 255)) >= 3.0

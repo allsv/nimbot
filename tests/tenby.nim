@@ -19,6 +19,8 @@ setup(diceDir = "assets/dice")
 test "outcome colours reach 3:1 on the background":
   check contrast(Positive, Background) >= 3
   check contrast(Negative, Background) >= 3
+  check contrast(Pass, Background) >= 3
+  check contrast(Fail, Background) >= 3
 
 test "typing a command and pressing Enter adds a result":
   reset()

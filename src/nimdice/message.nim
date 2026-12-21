@@ -3,7 +3,7 @@
 
 type
   Accent* = enum
-    acNeutral, acPositive, acNegative
+    acNeutral, acCrit, acMiss, acPass, acFail
 
   DieState* = enum
     dsNeutral, dsPositive, dsNegative, dsDropped

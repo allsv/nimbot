@@ -54,12 +54,11 @@ test "dice without an emoji show their number, extra dice are counted":
 
 test "outcomes colour the accent bar":
   var m = msg
-  m.accent = acPositive
-  check parseJson(toResponse(m, ids))["data"]["components"][0][
-    "accent_color"].getInt == 0xA970CB
-  m.accent = acNegative
-  check parseJson(toResponse(m, ids))["data"]["components"][0][
-    "accent_color"].getInt == 0xFF3D3F
+  for (accent, colour) in [(acCrit, 0xA970CB), (acMiss, 0xFF3D3F),
+                           (acPass, 0x5D96D6), (acFail, 0xC88352)]:
+    m.accent = accent
+    check parseJson(toResponse(m, ids))["data"]["components"][0][
+      "accent_color"].getInt == colour
 
 test "errors can be shown only to the person who typed them":
   var rng = initRng(1)

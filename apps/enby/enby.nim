@@ -70,8 +70,10 @@ func tintFor(s: DieState): ColorRGBX =
 
 func cardFor(a: Accent): string =
   case a
-  of acPositive: "card.positive"
-  of acNegative: "card.negative"
+  of acCrit: "card.crit"
+  of acMiss: "card.miss"
+  of acPass: "card.pass"
+  of acFail: "card.fail"
   of acNeutral: "card.neutral"
 
 func isTagLine(spans: seq[markdown.Span]): bool =
@@ -89,8 +91,10 @@ proc drawTags(id, line: string) =
     if tag.startsWith("★ ") or tag.startsWith("✖ "):
       icon = if tag.startsWith("★"): "star" else: "skull"
       word = tag[4 .. ^1]
-    if tag.startsWith("★") or tag == "PASS": colour = theme.Positive
-    if tag.startsWith("✖") or tag == "FAIL": colour = Negative
+    if tag.startsWith("★"): colour = theme.Positive
+    if tag.startsWith("✖"): colour = Negative
+    if tag == "PASS": colour = Pass
+    if tag == "FAIL": colour = Fail
     group id & " tag " & $k:
       layout LeftToRight
       itemSpacing 4
@@ -568,8 +572,8 @@ proc setup*(diceDir = "assets/dice") =
     discard builder.addImage(key & ".9patch", rounded(min(patch, 6), colour, patch))
   for r in [4, 6, 8, 12]:
     discard builder.addImage("round" & $r & ".9patch", rounded(r))
-  for (key, accent) in [("neutral", Neutral), ("positive", Positive),
-                        ("negative", Negative)]:
+  for (key, accent) in [("neutral", Neutral), ("crit", Positive),
+                        ("miss", Negative), ("pass", Pass), ("fail", Fail)]:
     discard builder.addImage("card." & key & ".9patch", card(accent))
   discard builder.addImage("bg.9patch", gradient())
   discard builder.addImage("droparrow", arrowDown())

@@ -10,7 +10,8 @@ const
   MaxText = 4000  # Discord's limit across all text in one message
   CountRoom = " +10000 more".len
   # The accent bar matches enby's outcome colours (apps/enby/theme.nim).
-  AccentColour: array[Accent, int] = [0, 0xA970CB, 0xFF3D3F]
+  AccentColour: array[Accent, int] = [0, 0xA970CB, 0xFF3D3F, 0x5D96D6,
+                                      0xC88352]
 
 func diceLine(b: Block, ids: Table[string, string], room: int): string =
   ## The dice as emojis, or as numbers when a face has no emoji. Dice that

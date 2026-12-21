@@ -6,7 +6,7 @@ test "crit result":
   var sc = Scripted(values: @[6, 2, 4])
   let m = runCommand("/nimroll d6", sc)
   check m.command == "/nimroll"
-  check m.accent == acPositive
+  check m.accent == acCrit
   check m.blocks[0].dice[0].face == "d6-6"
   check m.blocks[0].dice[0].state == dsPositive
   check "## Total 8" in m.blocks[1].markdown
@@ -24,7 +24,7 @@ test "dropped dice are struck":
 test "nat 1 and pass or fail":
   var sc = Scripted(values: @[1, 15])
   let m = runCommand("/nimraw d20+4 dis", sc)
-  check m.accent == acNegative and "✖ NAT 1" in m.blocks[1].markdown
+  check m.accent == acMiss and "✖ NAT 1" in m.blocks[1].markdown
   var sc2 = Scripted(values: @[12])
   check "PASS" in runCommand("/roll d20 vs 10", sc2).blocks[1].markdown
 
@@ -50,13 +50,13 @@ test "review focus: not a command":
   var rng = initRng(1)
   for line in ["2d6", "/foo 2d6"]:
     let m = runCommand(line, rng)
-    check m.accent == acNegative
+    check m.accent == acMiss
     check "Start with /roll, /nimroll or /nimraw" in m.blocks[0].markdown
 
 test "review focus: error marker under the character":
   var rng = initRng(1)
   let m = runCommand("/roll 2d6+", rng)
-  check m.accent == acNegative
+  check m.accent == acMiss
   check "2d6+\n    ^" in m.blocks[0].markdown
   check "expected a number, a die or '('" in m.blocks[0].markdown
   check m.blocks.len == 1
@@ -119,3 +119,13 @@ suite "audit fixes":
     var rng = initRng(6)
     let m = runCommand("/roll 5", rng)
     check m.blocks.len == 2 and m.blocks[0].kind == bkText
+
+test "the bar shows crits and misses first, then passes and fails":
+  proc accent(line: string, faces: seq[int]): Accent =
+    var sc = Scripted(values: faces)
+    runCommand(line, sc).accent
+  check accent("/roll d20 vs 10", @[12]) == acPass
+  check accent("/roll d20 vs 10", @[5]) == acFail
+  check accent("/nimraw d20 vs 30", @[20]) == acCrit   # nat 20, still short
+  check accent("/nimraw d20 vs 5", @[1]) == acMiss     # nat 1
+  check accent("/roll d20", @[12]) == acNeutral
