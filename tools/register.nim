@@ -6,14 +6,14 @@ import std/json
 import nimdice
 
 proc commandsPayload*(): string =
-  ## Every command, each with one required `dice` text option that offers
-  ## hints while typing; usable in servers, DMs and group DMs.
+  ## Every command, each with one required `dice` text option; usable in
+  ## servers, DMs and group DMs. No autocomplete: Discord would call the
+  ## Worker on every keystroke.
   var cmds = newJArray()
   for c in Commands:
     cmds.add %*{"name": c.name, "type": 1, "description": c.desc,
                 "integration_types": [0, 1], "contexts": [0, 1, 2],
                 "options": [{"type": 3, "name": DiceOption, "required": true,
-                             "autocomplete": true,
                              "description": DiceOptionDesc}]}
   $cmds
 

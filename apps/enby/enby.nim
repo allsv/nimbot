@@ -21,7 +21,6 @@ const
   InputH = 48.0'f32
   TileH = 48.0'f32
   RowH = 60.0'f32       # a command in the picker
-  ChoiceH = 40.0'f32    # an autocomplete choice
   PickerChrome = 42.0'f32
   NarrowW = 720.0'f32
   # Avatar, accent bar and card padding beside a message's dice.
@@ -272,9 +271,13 @@ proc drawMessage(i: int, m: Message) =
                     if customId.startsWith("roll:"):
                       pending = customId["roll:".len .. ^1]
 
+proc optionBar(): bool =
+  ## A known command and a space: Discord names the option being typed.
+  ' ' in input and profileOf(input.strip(trailing = false).split(' ')[0])[0]
+
 proc drawPicker(options: seq[Suggestion]) =
-  if options.len == 0: return
-  let commands = ' ' notin input
+  if options.len == 0 and not optionBar(): return
+  let commands = options.len > 0
   group "picker":
     layout TopToBottom
     itemSpacing 2
@@ -308,7 +311,7 @@ proc drawPicker(options: seq[Suggestion]) =
         horizontalPadding 8
         verticalPadding 6
         fillWidth()
-        height (if commands: RowH else: ChoiceH) - 2
+        height RowH - 2
         patch "round6.9patch", 6
         tint (if k == 0: RowHi else: PickerBg)
         semanticKind "Button"
@@ -327,7 +330,7 @@ proc drawPicker(options: seq[Suggestion]) =
             itemSpacing 6
             hug()
             text "pick title " & $k:
-              font (if commands: "Bold" else: "Default")
+              font "Bold"
               characters s.title
             if commands and k == 0:
               group "pick chip " & $k:  # the option Discord shows on the pick
@@ -465,9 +468,9 @@ proc frame*() =
   let narrow = winW < NarrowW
   let trayH = (if narrow: 2 * TileH + 10 else: TileH) + 16
   let pickerH =
-    if options.len == 0: 0'f32
-    else: options.len.float32 * (if ' ' in input: ChoiceH else: RowH) +
-          PickerChrome + Gap
+    if options.len > 0: options.len.float32 * RowH + PickerChrome + Gap
+    elif optionBar(): PickerChrome + Gap
+    else: 0'f32
   let feedH = max(60'f32, sk.size.y - Pad - HeaderH - InputH - trayH -
                   pickerH - 3 * Gap - Pad)
   ui:

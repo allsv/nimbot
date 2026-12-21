@@ -1,5 +1,4 @@
 import std/[sequtils, unittest]
-import nimdice
 import ../apps/enby/[suggest, tray]
 
 test "command picker matches anywhere in the name, starts first":
@@ -10,14 +9,9 @@ test "command picker matches anywhere in the name, starts first":
   check suggest("/zzz").len == 0
   check suggest("").len == 0
 
-test "after a command the picker shows the bot's autocomplete":
-  check suggest("/nimroll ").mapIt(it.title) ==
-    hints("", prHomebrew).mapIt(it.name)
-  let s = suggest("/nimroll 2d6 a")
-  check s.anyIt(it.title == "2d6 adv · advantage" and
-                it.insert == "/nimroll 2d6 adv")
-  check suggest("/roll 2d").mapIt(it.title)[0] ==
-    "2d · expected a number of sides after 'd'"
+test "after a command there are no choices, as in Discord":
+  check suggest("/nimroll ").len == 0
+  check suggest("/nimroll 2d6 a").len == 0
 
 test "dice tray":
   check addDie("", 6) == "/roll d6"

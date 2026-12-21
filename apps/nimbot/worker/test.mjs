@@ -77,19 +77,10 @@ test("a missing public key says so instead of crashing", async () => {
   assert.equal(await res.text(), "DISCORD_PUBLIC_KEY is not set");
 });
 
-test("autocomplete gets hints for the focused field", async () => {
+test("autocomplete requests are refused", async () => {
   const res = await send({ type: 4, data: { name: "nimroll",
     options: [{ name: "dice", type: 3, value: "2d6 a", focused: true }] } });
-  assert.equal(res.status, 200);
-  const reply = await res.json();
-  assert.equal(reply.type, 8);
-  assert.ok(reply.data.choices.some((c) => c.value === "2d6 adv"));
-});
-
-test("review focus: autocomplete without options still answers", async () => {
-  const res = await send({ type: 4, data: { name: "roll" } });
-  assert.equal(res.status, 200);
-  assert.equal((await res.json()).type, 8);
+  assert.equal(res.status, 400);
 });
 
 test("review focus: a command from a DM, with no server, is answered", async () => {
