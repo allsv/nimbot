@@ -223,3 +223,17 @@ test "tray tiles show their die shapes":
     for c in n.children: walk(c)
   walk(sk.semantic.root)
   check shapes == 6
+
+test "review focus: the command picker never pushes the input off the window":
+  for (w, h) in [(400, 640), (1000, 500), (1000, 640)]:
+    reset()
+    window.size = ivec2(w.int32, h.int32)
+    setInput("/")  # every command matches
+    window.pumpFrame(sk)
+    window.pumpFrame(sk)
+    for label in ["d20", "roll"]:
+      let b = sk.semantic.root.findByText(label, "Button")
+      check b != nil
+      if b != nil: check b.rect.y + b.rect.h <= h.float32 - 8
+  window.size = ivec2(1000, 640)
+  setInput("")

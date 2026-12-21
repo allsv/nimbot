@@ -22,6 +22,7 @@ const
   TileH = 48.0'f32
   RowH = 60.0'f32       # a command in the picker
   PickerChrome = 42.0'f32
+  MinFeedH = 60.0'f32
   NarrowW = 720.0'f32
   # Avatar, accent bar and card padding beside a message's dice.
   CardChrome = 150.0'f32
@@ -463,15 +464,20 @@ proc frame*() =
   sk.beginUi(window, window.size)
   sk.clearScreen(Background)
   let enter = window.buttonPressed[KeyEnter]
-  let options = suggest(input)
+  let matches = suggest(input)
   winW = sk.size.x
   let narrow = winW < NarrowW
   let trayH = (if narrow: 2 * TileH + 10 else: TileH) + 16
+  # Only the commands that fit above a minimal feed, so the input and the
+  # tray stay on screen in a short or narrow window.
+  let room = sk.size.y - Pad - HeaderH - InputH - trayH - 3 * Gap - Pad -
+             MinFeedH - PickerChrome - Gap
+  let options = matches[0 ..< clamp(int(room / RowH), 0, matches.len)]
   let pickerH =
     if options.len > 0: options.len.float32 * RowH + PickerChrome + Gap
     elif optionBar(): PickerChrome + Gap
     else: 0'f32
-  let feedH = max(60'f32, sk.size.y - Pad - HeaderH - InputH - trayH -
+  let feedH = max(MinFeedH, sk.size.y - Pad - HeaderH - InputH - trayH -
                   pickerH - 3 * Gap - Pad)
   ui:
     group "root":
