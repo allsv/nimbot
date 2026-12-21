@@ -12,9 +12,9 @@ proc commandsPayload*(): string =
   for c in Commands:
     cmds.add %*{"name": c.name, "type": 1, "description": c.desc,
                 "integration_types": [0, 1], "contexts": [0, 1, 2],
-                "options": [{"type": 3, "name": "dice", "required": true,
+                "options": [{"type": 3, "name": DiceOption, "required": true,
                              "autocomplete": true,
-                             "description": "Dice to roll, like 2d6+3"}]}
+                             "description": DiceOptionDesc}]}
   $cmds
 
 proc registerRoutes*(app, guild: string): seq[(string, string)] =

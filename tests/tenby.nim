@@ -14,7 +14,21 @@ proc reset() =
   setInput("")
   window.pumpFrame(sk)
 
-setup(diceDir = "assets/dice")
+setup(diceDir = "assets/dice", emojiDir = "bin/emoji")
+
+proc dieTexts(): seq[string] =
+  proc walk(n: SemanticNode, found: var seq[string]) =
+    if n == nil: return
+    if n.kind == "Die": found.add n.text
+    for c in n.children: walk(c, found)
+  walk(sk.semantic.root, result)
+
+proc rollOnce(line: string) =
+  reset()
+  setInput(line)
+  submit()
+  window.pumpFrame(sk)
+  window.pumpFrame(sk)
 
 test "outcome colours reach 3:1 on the background":
   check contrast(Positive, Background) >= 3
@@ -56,13 +70,15 @@ test "the picker lists matching commands":
 test "review focus: missing dice images fall back to number chips":
   let empty = getTempDir() / "enby-no-dice"
   createDir(empty)
-  useDiceDir(empty)
+  useEmojiDir(empty)
   reset()
-  setInput("/roll 2d6")
+  setInput("/roll d1")
   submit()
   window.pumpFrame(sk)
+  window.pumpFrame(sk)
   check sk.semantic.root.anyText("Total ") != nil
-  useDiceDir("assets/dice")
+  check dieTexts() == @["1"]
+  useEmojiDir("bin/emoji")
 
 test "review focus: a narrow window keeps input and tray on screen":
   reset()
@@ -164,3 +180,46 @@ test "repeats are rows with a visible divider between them":
     # wide enough to see, and between the rows it separates
     check d.rect.w >= 80 and d.rect.h >= 1
     check d.rect.y > dice[2 * k].rect.y and d.rect.y < dice[2 * k + 2].rect.y
+
+test "dice are the emoji images Discord shows":
+  rollOnce("/roll d1")  # a d1 always shows its top face: lilac
+  check dieTexts() == @["d12_1_crit"]
+
+test "outcome lines are plain text, as in Discord":
+  rollOnce("/nimraw d1 nocrit")  # a book d1 that cannot crit always misses
+  check sk.semantic.root.anyText(" MISS") != nil
+  # Noto Sans has no ✖ or ★, so they are drawn as images in the line
+  var symbols: seq[string]
+  proc walk(n: SemanticNode) =
+    if n == nil: return
+    if n.kind == "Symbol": symbols.add n.text
+    for c in n.children: walk(c)
+  walk(sk.semantic.root)
+  check symbols == @["✖"]
+
+test "the header reads like Discord's":
+  rollOnce("/nimraw d1 nocrit")
+  let used = sk.semantic.root.anyText("you used")
+  let command = sk.semantic.root.anyText("/nimraw")
+  let name = sk.semantic.root.anyText("nimbot")
+  check used != nil and command != nil and name != nil
+  check used.rect.y < name.rect.y and command.rect.x > used.rect.x
+  check sk.semantic.root.anyText("APP") != nil
+  check sk.semantic.root.anyText("Today at") == nil  # Discord shows 19:14
+
+test "a chosen command shows its option, as Discord does":
+  reset()
+  setInput("/roll ")
+  window.pumpFrame(sk)
+  window.pumpFrame(sk)
+  check sk.semantic.root.anyText("Dice to roll, like 2d6+3") != nil
+
+test "tray tiles show their die shapes":
+  rollOnce("/roll d6")
+  var shapes = 0
+  proc walk(n: SemanticNode) =
+    if n == nil: return
+    if n.kind == "Shape": inc shapes
+    for c in n.children: walk(c)
+  walk(sk.semantic.root)
+  check shapes == 6
