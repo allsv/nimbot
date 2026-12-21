@@ -204,6 +204,7 @@ proc drawMessage(i: int, m: Message) =
     itemSpacing 2
     fillWidth()  # Discord lights the whole row under the mouse
     hugHeight()
+    verticalPadding 9  # the gap between messages, inside the lit row
     patch "round4.9patch", 4
     tint rgbx(0, 0, 0, 0)
     semanticKind "Message"
@@ -561,8 +562,9 @@ proc frame*() =
           tint DividerC
       group "feed":
         layout TopToBottom
-        itemSpacing 18
-        verticalPadding 8
+        # No item spacing: silky adds it to the content's width too, which
+        # makes full-width messages overflow sideways. Messages pad instead.
+        itemSpacing 0
         fillWidth()
         height feedH
         scrollable()
@@ -652,6 +654,22 @@ proc rounded(radius: int, colour = rgbx(255, 255, 255, 255),
   let ctx = newContext(result)
   ctx.fillStyle = colour.color
   ctx.fillRoundedRect(rect(0, 0, side.float32, side.float32), radius.float32)
+
+proc sharpenText*(builder: AtlasBuilder) =
+  ## Light text blended onto a dark background in sRGB looks thin and soft,
+  ## as the edge pixels come out darker than their coverage. A coverage
+  ## gamma, as Chromium applies to text, firms the edges up.
+  const Gamma = 1.45
+  var curve: array[256, uint8]
+  for i in 0 .. 255: curve[i] = uint8(round(pow(i / 255, 1 / Gamma) * 255))
+  for font in builder.atlas.fonts.values:
+    for variants in font.entries.values:
+      for e in variants:
+        for y in e.y ..< e.y + int(ceil(e.boundsHeight * font.pixelScale)):
+          for x in e.x ..< e.x + int(ceil(e.boundsWidth * font.pixelScale)):
+            let c = builder.atlasImage[x, y]  # white, premultiplied
+            builder.atlasImage[x, y] =
+              rgbx(curve[c.r], curve[c.g], curve[c.b], curve[c.a])
 
 proc outline(radius: int, border, fill: ColorRGBX): Image =
   ## A rounded box with a 1 px border, for Discord's option frame.
@@ -793,6 +811,7 @@ proc setup*() =
   builder.addFont(regular, "Small", 13, glyphs)
   builder.addFont(bold, "SmallBold", 13, glyphs)
   builder.addFont(regular, "Code", 13, glyphs)
+  sharpenText(builder)
   let atlasPath = getTempDir() / "enby-atlas.png"
   builder.write(atlasPath)
   window = newWindow("enby", ivec2(1000, 640))

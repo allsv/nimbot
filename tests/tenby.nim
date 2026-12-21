@@ -1,7 +1,8 @@
 import std/[os, strutils, unittest]
-import silky, silky/textboxes, vmath
+import pixie, silky, silky/textboxes, vmath
+from silky/widgets import frameStates
 import nimdice/commands
-import ../apps/enby/[enby, theme]
+import ../apps/enby/[assets, enby, theme]
 
 proc anyText(n: SemanticNode, prefix: string): SemanticNode =
   if n == nil: return nil
@@ -330,3 +331,25 @@ test "the mouse lights up what it is over":
   window.pumpFrame(sk)
   window.pumpFrame(sk)
   check sk.semantic.root.findByText("d6", "Button").state.hovered
+
+test "the feed never scrolls sideways":
+  rollOnce("/roll 2d20+3")
+  proc message(n: SemanticNode): SemanticNode =
+    if n == nil or n.kind == "Message": return n
+    for c in n.children:
+      result = message(c)
+      if result != nil: return
+  let m = message(sk.semantic.root)
+  for id, state in frameStates:
+    check state.contentSize.x <= m.rect.w
+
+test "text edges are firmed up, as Chromium does for Discord":
+  let b = newAtlasBuilder(512, 2)
+  b.addFont(parseTtf(RegularFont), "T", 16, AsciiGlyphs)
+  let before = b.atlasImage.copy()
+  sharpenText(b)
+  var (lower, raised) = (0, 0)
+  for i in 0 ..< before.data.len:
+    if b.atlasImage.data[i].a < before.data[i].a: inc lower
+    if b.atlasImage.data[i].a > before.data[i].a: inc raised
+  check lower == 0 and raised > 0
