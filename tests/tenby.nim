@@ -1,5 +1,6 @@
 import std/[os, strutils, unittest]
-import silky, vmath
+import silky, silky/textboxes, vmath
+import nimdice/commands
 import ../apps/enby/[enby, theme]
 
 proc anyText(n: SemanticNode, prefix: string): SemanticNode =
@@ -78,9 +79,10 @@ test "review focus: dice without an image show their number":
 
 test "review focus: a narrow window keeps input and tray on screen":
   reset()
+  setInput("/nimroll ")  # the tray shows Nimble words for Nimble commands
   window.size = ivec2(400, 640)
   window.pumpFrame(sk)
-  for label in ["d20", "vic", "roll"]:
+  for label in ["d20", "vic", "homebrew"]:
     let b = sk.semantic.root.findByText(label, "Button")
     check b != nil and b.rect.x + b.rect.w <= 400
   window.size = ivec2(1000, 640)
@@ -233,3 +235,98 @@ test "review focus: the command picker never pushes the input off the window":
       if b != nil: check b.rect.y + b.rect.h <= h.float32 - 8
   window.size = ivec2(1000, 640)
   setInput("")
+
+proc press(key: Button) =
+  window.pressButton(key)
+  window.pumpFrame(sk)
+  window.releaseButton(key)
+  window.pumpFrame(sk)
+
+test "the picker answers the keyboard like Discord's":
+  reset()
+  window.typeText("/r")  # /roll first, then /nimroll /vroll /nroll ...
+  window.pumpFrame(sk)
+  press(KeyDown)
+  press(KeyEnter)  # picks the highlighted command, sends nothing
+  check feed.len == 0 and input == "/nimroll "
+  reset()
+  window.size = ivec2(1000, 900)  # tall enough to list all six
+  window.typeText("/r")
+  window.pumpFrame(sk)
+  press(KeyUp)  # wraps to the last match
+  press(KeyTab)
+  check input == "/nraw "
+  window.size = ivec2(1000, 640)
+  reset()
+  window.typeText("/r")
+  window.pumpFrame(sk)
+  press(KeyEscape)
+  check sk.semantic.root.anyText("Commands matching") == nil
+  window.typeText("o")  # typing again reopens it
+  window.pumpFrame(sk)
+  window.pumpFrame(sk)
+  check sk.semantic.root.anyText("Commands matching") != nil
+
+test "the tray offers Nimble words only for Nimble commands":
+  reset()
+  setInput("/roll 2d6")
+  window.pumpFrame(sk)
+  check sk.semantic.root.findByText("adv", "Button") == nil
+  setInput("/nimroll 2d6")
+  window.pumpFrame(sk)
+  check sk.semantic.root.findByText("adv", "Button") != nil
+
+proc boxText(): string =
+  for id, state in textBoxStates:
+    if id.endsWith("input"): return state.getText()
+
+test "the message box never shows a scrollbar":
+  for line in ["", "/r", "/roll 2d6+3", "/nimroll 4d6 adv"]:
+    reset()
+    setInput(line)
+    window.pumpFrame(sk)
+    for id, state in textBoxStates:
+      if id.endsWith("input"):
+        check state.innerHeight <= state.boxSize.y  # silky's overflow test
+
+test "Up in an empty box brings back earlier commands, as in Discord":
+  reset()
+  for line in ["/roll 2d6", "/nimroll 3d6"]:
+    setInput(line)
+    submit()
+    window.pumpFrame(sk)
+  press(KeyUp)
+  check input == "/nimroll 3d6"
+  press(KeyUp)
+  check input == "/roll 2d6"
+  press(KeyDown)
+  check input == "/nimroll 3d6"
+  press(KeyDown)
+  check input == ""
+
+test "a chosen command frames its dice argument, as in Discord":
+  reset()
+  window.typeText("/roll 2d")
+  window.pumpFrame(sk)
+  window.pumpFrame(sk)
+  check sk.semantic.root.findByText(DiceOption, "Option") != nil
+  check boxText() == "2d" and input == "/roll 2d"
+  window.typeText("6")
+  window.pumpFrame(sk)
+  check input == "/roll 2d6"
+  setInput("/roll ")
+  window.pumpFrame(sk)
+  press(KeyBackspace)  # on an empty argument, drops the frame
+  check input == "/roll" and boxText() == "/roll"
+  check sk.semantic.root.findByText(DiceOption, "Option") == nil
+  setInput("/nope 2d6")  # no such command, no frame
+  window.pumpFrame(sk)
+  check sk.semantic.root.findByText(DiceOption, "Option") == nil
+
+test "the mouse lights up what it is over":
+  reset()
+  let tile = sk.semantic.root.findByText("d6", "Button")
+  window.moveMouse(int(tile.rect.x + 4), int(tile.rect.y + 4))
+  window.pumpFrame(sk)
+  window.pumpFrame(sk)
+  check sk.semantic.root.findByText("d6", "Button").state.hovered
