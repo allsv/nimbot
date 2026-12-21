@@ -28,11 +28,17 @@ test "nat 1 and pass or fail":
   var sc2 = Scripted(values: @[12])
   check "PASS" in runCommand("/roll d20 vs 10", sc2).blocks[1].markdown
 
-test "repeats share one dice block and one text block":
-  var sc = Scripted(values: @[1, 2, 3])
-  let m = runCommand("/roll d6 x3", sc)
-  check m.blocks.len == 3
-  check m.blocks[1].markdown.count("Total ") == 3
+test "each repeat is a row of its own, with dividers between":
+  var sc = Scripted(values: @[1, 1, 1, 5, 2, 4])
+  let m = runCommand("/roll 2d6 x3", sc)
+  var kinds: seq[BlockKind]
+  for b in m.blocks: kinds.add b.kind
+  check kinds == @[bkText, bkDice, bkText, bkSeparator, bkDice, bkText,
+                   bkSeparator, bkDice, bkText, bkButtons]
+  check m.blocks[0].markdown == "-# 2d6 x3"
+  check m.blocks[1].dice.len == 2
+  check m.blocks[2].markdown == "**Total 2** · [1, 1]"
+  check m.blocks[5].markdown == "**Total 6** · [1, 5]"
 
 test "review focus: huge rolls stay readable":
   var rng = initRng(1)
@@ -73,9 +79,14 @@ suite "review fixes":
   test "a hundred repeats stay within discord's component limit":
     var rng = initRng(3)
     let m = runCommand("/roll d6 x100", rng)
-    check m.blocks.len == 3
-    check m.blocks[0].dice.len == 40 and m.blocks[0].more == 60
-    check m.blocks[1].markdown.count("Total ") == 100
+    var rows, dividers = 0
+    for b in m.blocks:
+      if b.kind == bkDice: inc rows
+      if b.kind == bkSeparator: inc dividers
+    check rows == 15 and dividers == 14
+    let rest = m.blocks[^2].markdown
+    check rest.startsWith("-# +85 more rolls: ")
+    check rest.count(", ") == 84
 
   test "labels and operators are escaped":
     var rng = initRng(4)
@@ -101,7 +112,8 @@ suite "audit fixes":
   test "only the shown dice are prepared":
     var rng = initRng(5)
     let m = runCommand("/roll 1000d6 x10", rng)
-    check m.blocks[0].dice.len == 40 and m.blocks[0].more == 9960
+    for b in m.blocks:
+      if b.kind == bkDice: check b.dice.len == 10 and b.more == 990
 
   test "a roll without dice has no dice block":
     var rng = initRng(6)

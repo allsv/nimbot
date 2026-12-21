@@ -14,7 +14,7 @@ type
     state*: DieState
 
   BlockKind* = enum
-    bkDice, bkText, bkButtons
+    bkDice, bkText, bkButtons, bkSeparator
 
   Block* = object
     kind*: BlockKind

@@ -34,12 +34,12 @@ test "a result is a container of dice, text and a button":
   let box = r["data"]["components"][0]
   check box["type"].getInt == 17
   check not box.hasKey("accent_color")
+  # the dice line is a heading, so the emojis show large
   check box["components"][0]["type"].getInt == 10
   check box["components"][0]["content"].getStr ==
-    "<:d20_17:111> <:d6_6_crit:222>"
-  check box["components"][1]["content"].getStr == "## Total 23"
-  let button = box["components"][2]["components"][0]
-  check box["components"][2]["type"].getInt == 1
+    "# <:d20_17:111> <:d6_6_crit:222>\n## Total 23"
+  let button = box["components"][1]["components"][0]
+  check box["components"][1]["type"].getInt == 1
   check button["type"].getInt == 2 and button["style"].getInt == 2
   check button["label"].getStr == "Roll again"
   check button["custom_id"].getStr == "roll:/nimroll 2d6 adv"
@@ -49,8 +49,8 @@ test "dice without an emoji show their number, extra dice are counted":
   m.blocks[0].dice.add DieView(face: "", text: "734", state: dsNeutral)
   m.blocks[0].more = 60
   let line = parseJson(toResponse(m, ids))["data"]["components"][0][
-    "components"][0]["content"].getStr
-  check line == "<:d20_17:111> <:d6_6_crit:222> `734` +60 more"
+    "components"][0]["content"].getStr.splitLines[0]
+  check line == "# <:d20_17:111> <:d6_6_crit:222> `734` +60 more"
 
 test "outcomes colour the accent bar":
   var m = msg
@@ -81,10 +81,18 @@ test "review focus: big rolls stay within discord's limits":
     check componentCount(r["data"]) <= 40
   let crowded = parseJson(toResponse(runCommand("/roll 20d20 x100", rng),
                                      fullIds()))
-  let line = crowded["data"]["components"][0]["components"][0][
-    "content"].getStr
-  check line.endsWith(" more")
-  check line.count("<:") < 40  # cut to fit beside the long text
+  let rows = crowded["data"]["components"][0]["components"]
+  check rows[^2]["content"].getStr.startsWith("-# +85 more rolls: ")
+
+test "repeats are rows split by dividers":
+  var rng = initRng(5)
+  let box = parseJson(toResponse(runCommand("/roll 2d6 x3", rng), ids))[
+    "data"]["components"][0]
+  var kinds: seq[int]
+  for c in box["components"]: kinds.add c["type"].getInt
+  check kinds == @[10, 10, 14, 10, 14, 10, 1]
+  for i in [1, 3, 5]:
+    check box["components"][i]["content"].getStr.startsWith("# ")
 
 test "review focus: odd labels stay valid json":
   var rng = initRng(4)

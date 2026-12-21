@@ -247,6 +247,11 @@ proc drawMessage(i: int, m: Message) =
           case blk.kind
           of bkDice: drawDice(bid, blk)
           of bkText: drawText(bid, blk.markdown)
+          of bkSeparator:
+            rectangle bid:
+              height 1
+              fillWidth()
+              tint DividerC
           of bkButtons:
             group bid:
               layout LeftToRight

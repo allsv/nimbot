@@ -8,6 +8,12 @@ const
   MaxCustomId = 100  # Discord's custom_id limit
   MaxCalcDice = 20   # dice listed per term in the calculation
   MaxMarkdown = 3500 # under Discord's 4000-character text limit
+  # Repeats: a row is one text and one divider in Discord, so 15 rows fit
+  # its 40 components; the text budgets add up to under MaxMarkdown.
+  MaxRollsShown* = 15
+  MaxDicePerRow = 10
+  RowText = 180
+  RestText = 600
 
 func escapeMd(s: string): string =
   ## Typed text shown as-is, not as markdown.
@@ -15,10 +21,10 @@ func escapeMd(s: string): string =
     if c in {'\\', '*', '_', '~', '`', '|', '>', '#'}: result.add '\\'
     result.add c
 
-func capped(md: string): string =
+func capped(md: string, limit = MaxMarkdown): string =
   ## Cuts long markdown on a character boundary.
-  if md.len <= MaxMarkdown: return md
-  var i = MaxMarkdown - 1
+  if md.len <= limit: return md
+  var i = limit - 1
   while i > 0 and (ord(md[i]) and 0xC0) == 0x80: dec i
   md[0 ..< i] & "…"
 
@@ -28,19 +34,20 @@ func state(d: DieRoll): DieState =
   elif dfDropped in d.flags: dsDropped
   else: dsNeutral
 
-func collectDice(t: Trace, views: var seq[DieView], more: var int) =
-  ## The first `MaxDiceShown` faces; the rest are only counted.
+func collectDice(t: Trace, views: var seq[DieView], more: var int,
+                 limit: int) =
+  ## The first `limit` faces; the rest are only counted.
   if t.node.kind == nkDice:
     for d in t.dice:
-      if views.len >= MaxDiceShown:
+      if views.len >= limit:
         more += d.faces.len
         continue
       for i, (found, spec) in faceSpecsFor(d, t.node.die):
-        if views.len < MaxDiceShown:
+        if views.len < limit:
           views.add DieView(face: if found: spec.key else: "",
                             text: $d.faces[i], state: d.state)
         else: inc more
-  for c in t.children: collectDice(c, views, more)
+  for c in t.children: collectDice(c, views, more, limit)
 
 func dieText(d: DieRoll): string =
   if dfDropped in d.flags: "~~" & $d.value & "~~"
@@ -90,33 +97,46 @@ func accentOf(outcomes: set[Outcome]): Accent =
   elif outcomes * {ocCrit, ocNat20, ocPass} != {}: acPositive
   else: acNeutral
 
-func renderRoll*(command: string, roll: Roll,
-                 results: seq[RollResult]): Message =
-  ## One dice block, one text block, then "Roll again". Repeats share both
-  ## blocks so a message stays within Discord's component limit.
-  result = Message(command: command)
-  var all: set[Outcome]
+func addDice(blocks: var seq[Block], t: Trace, limit: int) =
   var views: seq[DieView]
   var more = 0
-  var md: string
+  collectDice(t, views, more, limit)
+  if views.len > 0: blocks.add Block(kind: bkDice, dice: views, more: more)
+
+func renderRoll*(command: string, roll: Roll,
+                 results: seq[RollResult]): Message =
+  ## Dice, total and calculation, then "Roll again". Repeats get a row each
+  ## (dice, then total and calculation) with dividers between.
+  result = Message(command: command)
+  var all: set[Outcome]
   let notation = escapeMd($roll)
-  if results.len > 1: md = "-# " & notation
-  for r in results:
-    all.incl r.outcomes
-    collectDice(r.trace, views, more)
+  if results.len == 1:
+    let r = results[0]
+    all = r.outcomes
+    result.blocks.addDice(r.trace, MaxDiceShown)
+    var md = "## Total " & $r.total
     let tags = labels(r.outcomes)
-    if results.len == 1:
-      md = "## Total " & $r.total
-      if tags.len > 0: md.add "\n" & tags
-      md.add "\n-# " & notation & " · " & calcText(r.trace)
-    else:
-      if md.len > 0: md.add "\n"
-      md.add "**Total " & $r.total & "**"
+    if tags.len > 0: md.add "\n" & tags
+    md.add "\n-# " & notation & " · " & calcText(r.trace)
+    result.blocks.add Block(kind: bkText, markdown: capped(md))
+  else:
+    result.blocks.add Block(kind: bkText,
+                            markdown: capped("-# " & notation, RowText))
+    for i, r in results:
+      all.incl r.outcomes
+      if i >= MaxRollsShown: continue
+      if i > 0: result.blocks.add Block(kind: bkSeparator)
+      result.blocks.addDice(r.trace, MaxDicePerRow)
+      var md = "**Total " & $r.total & "**"
+      let tags = labels(r.outcomes)
       if tags.len > 0: md.add "  " & tags
       md.add " · " & calcText(r.trace)
-  if views.len > 0:
-    result.blocks.add Block(kind: bkDice, dice: views, more: more)
-  result.blocks.add Block(kind: bkText, markdown: capped(md))
+      result.blocks.add Block(kind: bkText, markdown: capped(md, RowText))
+    if results.len > MaxRollsShown:
+      var rest: seq[string]
+      for r in results[MaxRollsShown .. ^1]: rest.add $r.total
+      let md = "-# +" & $rest.len & " more rolls: " & rest.join(", ")
+      result.blocks.add Block(kind: bkText, markdown: capped(md, RestText))
   result.accent = accentOf(all)
   let again = "roll:" & command & " " & $roll
   if again.len <= MaxCustomId:
