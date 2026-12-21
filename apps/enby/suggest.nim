@@ -22,18 +22,7 @@ func suggest*(line: string, limit = 8): seq[Suggestion] =
     return
   let (known, profile) = profileOf(line[0 ..< space])
   if not known: return
-  var start = line.len
-  while start > space + 1 and line[start - 1] in Letters: dec start
-  let fragment = line[start .. ^1].toLowerAscii
-  if fragment.len == 0: return
-  let token = line[line.rfind(' ') + 1 .. ^1]
-  let glued = token.len > fragment.len  # letters right after a die
-  template offer(sp: untyped) =
-    if sp.desc.len > 0 and sp.text.startsWith(fragment) and
-        result.len < limit:
-      result.add Suggestion(insert: line[0 ..< start] & sp.text,
-                            title: sp.text, desc: sp.desc)
-  if glued:
-    for sp in ModSpellings: offer(sp)
-  if profile != prNone:
-    for sp in WordSpellings: offer(sp)
+  for c in completions(line[space + 1 .. ^1], profile):
+    if result.len < limit:
+      result.add Suggestion(insert: line[0 .. space] & c.text, title: c.word,
+                            desc: c.desc)
