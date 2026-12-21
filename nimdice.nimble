@@ -33,6 +33,13 @@ task bot, "Build the bot's WebAssembly for the Worker":
   exec "nim c -d:danger --hints:off --nimcache:nimcache/bot " &
     "-o:apps/nimbot/worker/nimbot.wasm apps/nimbot/wasm.nim"
 
+# Both need DISCORD_APP_ID and DISCORD_TOKEN set in your own terminal.
+task register, "Register the slash commands with Discord":
+  exec "nim r -d:ssl --hints:off --path:src tools/register.nim"
+
+task emojis, "Bake and upload the dice emojis to Discord":
+  exec "nim r -d:ssl -d:release --hints:off --path:src tools/emoji.nim upload"
+
 task test, "Run the tests":
   # nimble's own test runner cannot see silky installed at a commit
   for f in listFiles("tests"):
