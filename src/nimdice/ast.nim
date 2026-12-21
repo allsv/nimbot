@@ -40,7 +40,7 @@ type
       count*, sides*: int
       die*: DieKind
       mods*: seq[Modifier]
-      advWords*: set[WordKind]  ## advantage glued to this die
+      adv*, dis*: int  ## advantage levels glued to this die
       label*: string
     of nkAdd, nkSub, nkMul, nkDiv:
       lhs*, rhs*: Node
@@ -54,6 +54,7 @@ type
     target*: Num
     hasTarget*: bool
     repeat*: int
+    adv*, dis*: int  ## advantage levels for the whole roll
     label*: string
 
   DiceError* = object

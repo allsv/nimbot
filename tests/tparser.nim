@@ -80,7 +80,7 @@ test "review focus: case, spaces, letter runs":
 
 test "words":
   let r = ok("atk d20+35 dis2", prBook)
-  check r.words == {wkAttack, wkDis2}
+  check r.words == {wkAttack, wkDis} and r.dis == 2
   check r.profile == prBook
 
 suite "review fixes":
@@ -105,7 +105,7 @@ suite "review fixes":
 
 test "advantage glued to a die belongs to that die":
   let r = ok("1d20 + 1d6adv", prHomebrew)
-  check r.expr.rhs.advWords == {wkAdv}
+  check r.expr.rhs.adv == 1
   check r.words == {}
   check $r == "d20 + d6adv"
   check bad("d6adv").msg == "'adv' only works in /nimroll and /nimraw"
@@ -113,10 +113,11 @@ test "advantage glued to a die belongs to that die":
 
 test "several words glued to a die":
   let r = ok("2d6advvic", prHomebrew)
-  check r.expr.advWords == {wkAdv} and r.words == {wkVicious}
+  check r.expr.adv == 1 and r.words == {wkVicious}
   check $r == "2d6adv vic"
-  check ok("2d6vicadv", prHomebrew).expr.advWords == {wkAdv}
-  check ok("1d20adv2dis", prHomebrew).expr.advWords == {wkAdv2, wkDis}
+  check ok("2d6vicadv", prHomebrew).expr.adv == 1
+  let both = ok("1d20adv2dis", prHomebrew).expr
+  check both.adv == 2 and both.dis == 1
 
 test "audit fixes: rolls that never stop are typos":
   check bad("d6e1").msg == "'e' would never stop; use e2 or more"
@@ -129,3 +130,13 @@ test "audit fixes: rolls that never stop are typos":
   discard ok("d6e2")
   discard ok("d6rr5")
   discard ok("d%rr99")
+
+test "advantage takes any level":
+  let r = ok("d20 adv5", prHomebrew)
+  check r.adv == 5 and $r == "d20 adv5"
+  check ok("2d6adv4", prHomebrew).expr.adv == 4
+  check $ok("2d6adv4", prHomebrew) == "2d6adv4"
+  check ok("d20 adv dis3", prBook).dis == 3
+  check bad("d20 adv0", prHomebrew).msg == "advantage levels go from 1 to 1000"
+  check bad("d20 adv1001", prHomebrew).msg == "advantage levels go from 1 to 1000"
+  check bad("d20 adv5", prNone).msg == "'adv' only works in /nimroll and /nimraw"

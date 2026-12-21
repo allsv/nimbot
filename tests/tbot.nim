@@ -1,4 +1,4 @@
-import std/[json, strutils, unittest]
+import std/[json, sequtils, strutils, unittest]
 import nimdice
 import ../apps/nimbot/bot
 
@@ -25,3 +25,7 @@ test "a failed check is a result, not an error":
   # too long for a roll again button, so the message has a single block
   let line = "/roll " & "1+".repeat(60) & "1 vs 1000"
   check flags(reply(line, rng)) == 32768
+
+test "autocomplete is not answered":
+  var rng = initRng(1)
+  check flags(reply("auto:/nimroll 2d6 a", rng)) == 32768 + 64  # not a command
