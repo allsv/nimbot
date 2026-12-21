@@ -31,6 +31,17 @@ proc emojiImage*(face: Image, s: DieState): Image =
       for x in max(0, y - CutHalfWidth) .. min(Size - 1, y + CutHalfWidth):
         result[x, y] = rgbx(0, 0, 0, 0)
 
+proc writeIfChanged*(path, data: string): bool =
+  ## Writes only new or different bytes, so an unchanged image keeps its
+  ## time and is not uploaded again.
+  if fileExists(path) and readFile(path) == data: return false
+  writeFile(path, data)
+  true
+
+func uploadedAt*(id: string): int64 =
+  ## When Discord made the object with this id, in Unix milliseconds.
+  int64(parseBiggestUInt(id) shr 22) + 1_420_070_400_000
+
 proc bakeEmojis*(diceDir, outDir: string): int =
   ## Writes `<emoji name>.png` for every die face and state; returns the
   ## count. Tray silhouettes are not dice results, so they are skipped.
@@ -40,8 +51,9 @@ proc bakeEmojis*(diceDir, outDir: string): int =
     let face = readImage(diceDir / f.key & ".png")
     for s in DieState:
       let path = outDir / emojiName(f.key, s) & ".png"
-      emojiImage(face, s).writeFile(path)
-      doAssert getFileSize(path) < MaxBytes, path & " is too large"
+      let png = emojiImage(face, s).encodeImage(PngFormat)
+      doAssert png.len < MaxBytes, path & " is too large"
+      discard writeIfChanged(path, png)
       inc result
 
 proc emojiBody*(name, png: string): string =
@@ -61,7 +73,7 @@ func idsModule*(ids: seq[(string, string)]): string =
       (if i < ids.high: ",\n" else: "}.toTable\n")
 
 when isMainModule:
-  import std/[httpclient, sets]
+  import std/[httpclient, sets, times]
   import bake, discordapi
   const
     DiceDir = "assets/dice"
@@ -73,15 +85,21 @@ when isMainModule:
       discard bakeAll("assets/fonts/Dicier-Round-Heavy.otf", DiceDir)
     echo bakeEmojis(DiceDir, EmojiDir), " emojis baked"
   if cmd == "upload":
-    # Uploads only what the app lacks, so a broken run can simply rerun.
+    # Uploads what the app lacks and replaces emojis whose image is newer
+    # than their upload, so a broken run can simply rerun.
     let path = "/applications/" & appId() & "/emojis"
     var ids: seq[(string, string)]
     var ours: HashSet[string]
     for f in walkFiles(EmojiDir / "*.png"): ours.incl f.splitFile.name
     for e in parseJson(discord(HttpGet, path))["items"]:
-      if e["name"].getStr in ours:
-        ids.add (e["name"].getStr, e["id"].getStr)
-        ours.excl e["name"].getStr
+      let (name, id) = (e["name"].getStr, e["id"].getStr)
+      if name notin ours: continue
+      let changed = getLastModificationTime(EmojiDir / name & ".png")
+      if changed.toUnix * 1000 > uploadedAt(id):
+        discard discord(HttpDelete, path & "/" & id)
+      else:
+        ids.add (name, id)
+        ours.excl name
     var n = 0
     for name in ours:
       let png = readFile(EmojiDir / name & ".png")

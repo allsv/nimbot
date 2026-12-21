@@ -1,4 +1,4 @@
-import std/[base64, json, strutils, unittest]
+import std/[base64, json, os, strutils, unittest]
 import nimdice
 import ../tools/[emoji, register]
 
@@ -23,3 +23,16 @@ test "the id module lists emojis by name":
   let src = idsModule(@[("d6_2", "9"), ("d6_1", "8")])
   check "\"d6_1\": \"8\"" in src and "\"d6_2\": \"9\"" in src
   check src.find("d6_1") < src.find("d6_2")
+
+test "a discord id tells when it was made":
+  # the example from Discord's own snowflake documentation
+  check uploadedAt("175928847299117063") == 1462015105796
+
+test "baking again leaves unchanged images alone":
+  let path = getTempDir() / "nimbot-ttools.png"
+  removeFile(path)
+  check writeIfChanged(path, "first")
+  check not writeIfChanged(path, "first")
+  check writeIfChanged(path, "second")
+  check readFile(path) == "second"
+  removeFile(path)
