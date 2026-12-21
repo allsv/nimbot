@@ -3,9 +3,8 @@
 import std/[os, sets, strutils, times, unicode]
 import pixie, silky
 import nimdice, nimdice/osseed
-import markdown, suggest, theme, tray
+import assets, markdown, suggest, theme, tray
 import ../nimbot/emojis
-import ../../tools/emoji
 
 const
   DiceSize = 44
@@ -44,13 +43,6 @@ var
   rulesOpen: bool
   winW: float32    # window width; sk.size is the current box inside ui:
 
-proc useEmojiDir*(dir: string) =
-  ## Which emojis have images, as Discord shows them; other dice show as
-  ## number chips.
-  baked.clear()
-  if dirExists(dir):
-    for f in walkFiles(dir / "*.png"):
-      baked.incl f.splitFile.name
 
 proc setInput*(line: string) =
   ## Replaces the command line; the text box keeps its own copy too.
@@ -632,24 +624,21 @@ proc round(img: Image, size: int): Image =
   ctx.fillCircle(circle(vec2(size / 2, size / 2), size / 2))
   result.draw(mask, blendMode = MaskBlend)
 
-proc setup*(diceDir = "assets/dice", emojiDir = "bin/emoji") =
-  ## Builds the atlas, opens the window and seeds the roller. Dice are the
-  ## emoji images the bot uploads, baked here when they are missing.
-  if not dirExists(emojiDir) and dirExists(diceDir):
-    discard bakeEmojis(diceDir, emojiDir)
+proc setup*() =
+  ## Builds the atlas from the images built into the exe, opens the window
+  ## and seeds the roller. Dice are the emoji images the bot uploads.
   let builder = newAtlasBuilder(2048, 4)
-  for f in walkFiles(emojiDir / "*.png"):
-    discard builder.addImage("emoji/" & f.splitFile.name,
-                             readImage(f).resize(DiceSize, DiceSize))
-  let avatar = readImage("assets/brand/nimbot-avatar.png")
+  for (name, png) in EmojiPngs:
+    discard builder.addImage("emoji/" & name,
+                             decodeImage(png).resize(DiceSize, DiceSize))
+    baked.incl name
+  let avatar = decodeImage(AvatarPng)
   discard builder.addImage("brand/nimbot-avatar", avatar.round(40))
   discard builder.addImage("brand/nimbot-avatar-small", avatar.round(28))
-  for s in TraySides:
-    let f = diceDir / "shape-d" & $s & ".png"
-    if fileExists(f):
-      discard builder.addImage("shape/d" & $s,
-                               readImage(f).resize(ShapeSize, ShapeSize))
-      shapes.incl s
+  for (s, png) in ShapePngs:
+    discard builder.addImage("shape/d" & $s,
+                             decodeImage(png).resize(ShapeSize, ShapeSize))
+    shapes.incl s
   for (key, colour, patch) in [
       ("button", ButtonBg, 8), ("button.hover", ButtonHover, 8),
       ("button.down", Field, 8), ("button.disabled", Surface, 8),
@@ -671,23 +660,23 @@ proc setup*(diceDir = "assets/dice", emojiDir = "bin/emoji") =
   discard builder.addImage("glyph/star", star().resize(13, 13))
   discard builder.addImage("glyph/cross", cross().resize(13, 13))
   let glyphs = AsciiGlyphs & ExtraGlyphs
-  builder.addFont("assets/fonts/NotoSans-Regular.ttf", "Default", 16, glyphs)
-  builder.addFont("assets/fonts/NotoSans-Bold.ttf", "Bold", 16, glyphs)
-  builder.addFont("assets/fonts/NotoSans-Italic.ttf", "Italic", 16, glyphs)
-  builder.addFont("assets/fonts/NotoSans-Bold.ttf", "Total", 26, glyphs)
-  builder.addFont("assets/fonts/NotoSans-Regular.ttf", "Small", 13, glyphs)
-  builder.addFont("assets/fonts/NotoSans-Bold.ttf", "SmallBold", 13, glyphs)
-  builder.addFont("assets/fonts/NotoSans-Regular.ttf", "Code", 13, glyphs)
+  let (regular, bold) = (parseTtf(RegularFont), parseTtf(BoldFont))
+  builder.addFont(regular, "Default", 16, glyphs)
+  builder.addFont(bold, "Bold", 16, glyphs)
+  builder.addFont(parseTtf(ItalicFont), "Italic", 16, glyphs)
+  builder.addFont(bold, "Total", 26, glyphs)
+  builder.addFont(regular, "Small", 13, glyphs)
+  builder.addFont(bold, "SmallBold", 13, glyphs)
+  builder.addFont(regular, "Code", 13, glyphs)
   let atlasPath = getTempDir() / "enby-atlas.png"
   builder.write(atlasPath)
   window = newWindow("enby", ivec2(1000, 640))
   when not defined(silkyTesting):
-    window.icon = readImage("assets/brand/enby-app-icon.png").resize(64, 64)
+    window.icon = decodeImage(IconPng).resize(64, 64)
   makeContextCurrent(window)
   loadExtensions()
   sk = newSilky(window, atlasPath)
   sk.theme.defaultTextColor = Text
-  useEmojiDir(emojiDir)
   rng = initRng(osSeed())
   window.onFrame = frame
 

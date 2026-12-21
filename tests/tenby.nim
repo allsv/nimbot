@@ -14,7 +14,11 @@ proc reset() =
   setInput("")
   window.pumpFrame(sk)
 
-setup(diceDir = "assets/dice", emojiDir = "bin/emoji")
+# enby carries its own fonts and images, so it must start from any folder.
+let emptyDir = getTempDir() / "enby-empty-cwd"
+createDir(emptyDir)
+setCurrentDir(emptyDir)
+setup()
 
 proc dieTexts(): seq[string] =
   proc walk(n: SemanticNode, found: var seq[string]) =
@@ -67,18 +71,10 @@ test "the picker lists matching commands":
   window.clickButton(sk, "/nimraw")
   check input.startsWith("/nimraw")
 
-test "review focus: missing dice images fall back to number chips":
-  let empty = getTempDir() / "enby-no-dice"
-  createDir(empty)
-  useEmojiDir(empty)
-  reset()
-  setInput("/roll d1")
-  submit()
-  window.pumpFrame(sk)
-  window.pumpFrame(sk)
-  check sk.semantic.root.anyText("Total ") != nil
-  check dieTexts() == @["1"]
-  useEmojiDir("bin/emoji")
+test "review focus: dice without an image show their number":
+  rollOnce("/roll d1000")  # faces above 99 have no image
+  let shown = dieTexts()
+  check shown.len == 1 and shown[0].allCharsInSet(Digits)
 
 test "review focus: a narrow window keeps input and tray on screen":
   reset()

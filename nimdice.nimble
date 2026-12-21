@@ -22,14 +22,20 @@ task bake, "Bake the dice face images":
   exec "nim r -d:release --hints:off --path:src tools/bake.nim assets/dice"
 
 proc bakeIfMissing() =
-  ## The dice faces are generated, not committed; enby and its tests need them.
+  ## The dice faces and emojis are generated, not committed; enby builds them
+  ## into its exe, so they must exist before it compiles.
   if not dirExists("assets/dice") or listFiles("assets/dice").len == 0:
     exec "nim r -d:release --hints:off --path:src tools/bake.nim assets/dice"
+  if not dirExists("bin/emoji") or listFiles("bin/emoji").len == 0:
+    exec "nim r -d:release --hints:off --path:src tools/emoji.nim bake"
 
-task enby, "Run the enby GUI":
+task enby, "Build bin/enby, a standalone app, and run it":
   bakeIfMissing()
-  # Builds bin/enby first; run that directly afterwards to skip the compile.
-  exec "nim c -d:release --hints:off --path:src -o:bin/enby apps/enby/enby.nim"
+  var flags = "-d:release --app:gui --hints:off --path:src"
+  when defined(windows):
+    exec "nim r --hints:off tools/icon.nim"  # the exe's icon
+    flags.add " --passL:bin/enby.res"
+  exec "nim c " & flags & " -o:bin/enby apps/enby/enby.nim"
   exec (when defined(windows): "bin\\enby" else: "bin/enby")
 
 task bot, "Build the bot's WebAssembly for the Worker":
