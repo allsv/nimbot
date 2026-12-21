@@ -73,6 +73,11 @@ export function makeHandler(module) {
         }
         case 3:  // a button
           return reply(roll(interaction.data.custom_id));
+        case 4: {  // the dice field while it is typed
+          const typed = interaction.data.options
+            ?.find((o) => o.focused)?.value ?? "";
+          return reply(roll(`auto:/${interaction.data.name} ${typed}`));
+        }
         default:
           return new Response("unknown interaction type", { status: 400 });
       }
