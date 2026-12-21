@@ -24,17 +24,22 @@ const
                 desc: "Roll with Nimble rules as written")]
   NotACommand = "Start with /roll, /nimroll or /nimraw"
 
+func profileOf*(command: string): (bool, Profile) =
+  ## The rules `/command` rolls with; `false` when there is no such command.
+  for c in Commands:
+    if command == "/" & c.name: return (true, c.profile)
+
 proc runCommand*[R](line: string, rng: var R): Message =
   ## Runs `/<command> <notation>` and renders the result or the error.
   let text = line.strip
   let space = text.find(' ')
   let name = if space < 0: text else: text[0 ..< space]
   let notation = if space < 0: "" else: text[space + 1 .. ^1].strip
-  for c in Commands:
-    if name == "/" & c.name:
-      let parsed = parseRoll(notation, c.profile)
-      if not parsed.ok: return renderError(name, notation, parsed.err)
-      let rolled = evaluate(parsed.val, rng)
-      if not rolled.ok: return renderError(name, notation, rolled.err)
-      return renderRoll(name, parsed.val, rolled.val)
-  renderError(name, text, DiceError(msg: NotACommand, pos: 0))
+  let (known, profile) = profileOf(name)
+  if not known:
+    return renderError(name, text, DiceError(msg: NotACommand, pos: 0))
+  let parsed = parseRoll(notation, profile)
+  if not parsed.ok: return renderError(name, notation, parsed.err)
+  let rolled = evaluate(parsed.val, rng)
+  if not rolled.ok: return renderError(name, notation, rolled.err)
+  renderRoll(name, parsed.val, rolled.val)

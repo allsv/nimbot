@@ -16,3 +16,9 @@ test "one import gives the whole api":
     check r.ok
     for one in r.val:
       check one.total in lo..hi
+
+test "audit fixes: one lookup from command to rules":
+  check profileOf("/vroll") == (true, prHomebrew)
+  check profileOf("/nraw") == (true, prBook)
+  check profileOf("/roll") == (true, prNone)
+  check not profileOf("/nope")[0]
