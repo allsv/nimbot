@@ -1,4 +1,4 @@
-import std/[base64, json, os, strutils, unittest]
+import std/[base64, json, strutils, tables, unittest]
 import nimdice
 import ../tools/[emoji, register]
 
@@ -24,15 +24,18 @@ test "the id module lists emojis by name":
   check "\"d6_1\": \"8\"" in src and "\"d6_2\": \"9\"" in src
   check src.find("d6_1") < src.find("d6_2")
 
-test "a discord id tells when it was made":
-  # the example from Discord's own snowflake documentation
-  check uploadedAt("175928847299117063") == 1462015105796
+test "an image fingerprint is stable":
+  check fnv1a("") == "cbf29ce484222325"
+  check fnv1a("a") == "af63dc4c8601ec8c"
 
-test "baking again leaves unchanged images alone":
-  let path = getTempDir() / "nimbot-ttools.png"
-  removeFile(path)
-  check writeIfChanged(path, "first")
-  check not writeIfChanged(path, "first")
-  check writeIfChanged(path, "second")
-  check readFile(path) == "second"
-  removeFile(path)
+test "the upload record reads back":
+  let sums = {"d6_2": "bb", "d6_1": "aa"}.toTable
+  check sumsText(sums) == "d6_1 aa\nd6_2 bb\n"
+  check parseSums(sumsText(sums)) == sums
+
+test "only emojis whose image changed are replaced":
+  let local = {"d6_1": "aa", "d6_2": "new", "d6_3": "cc"}.toTable
+  let recorded = {"d6_1": "aa", "d6_2": "old"}.toTable
+  check not isStale("d6_1", local, recorded)  # same image
+  check isStale("d6_2", local, recorded)      # changed image
+  check not isStale("d6_3", local, recorded)  # no record: taken as current

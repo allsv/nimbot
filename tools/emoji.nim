@@ -1,6 +1,6 @@
 ## Bakes the dice faces into Discord emojis: one image per face and state.
 
-import std/[algorithm, base64, json, os, strutils]
+import std/[algorithm, base64, json, os, sequtils, strutils, tables]
 import pixie
 import nimdice/[faces, message]
 import ../apps/nimbot/emojis
@@ -17,6 +17,7 @@ const
   Size = 128
   MaxBytes = 256 * 1024  # Discord's emoji size limit
   CutHalfWidth = 3
+  SumsFile* = "tools/emojisums.txt"  ## each uploaded image's fingerprint
 
 proc emojiImage*(face: Image, s: DieState): Image =
   ## The white face recoloured for `s`, `Size` pixels square.
@@ -31,16 +32,24 @@ proc emojiImage*(face: Image, s: DieState): Image =
       for x in max(0, y - CutHalfWidth) .. min(Size - 1, y + CutHalfWidth):
         result[x, y] = rgbx(0, 0, 0, 0)
 
-proc writeIfChanged*(path, data: string): bool =
-  ## Writes only new or different bytes, so an unchanged image keeps its
-  ## time and is not uploaded again.
-  if fileExists(path) and readFile(path) == data: return false
-  writeFile(path, data)
-  true
+func fnv1a*(s: string): string =
+  ## A stable 64-bit FNV-1a fingerprint in hex, to tell a changed image.
+  var h = 0xcbf29ce484222325'u64
+  for c in s: h = (h xor uint64(c)) * 0x100000001b3'u64
+  h.toHex.toLowerAscii
 
-func uploadedAt*(id: string): int64 =
-  ## When Discord made the object with this id, in Unix milliseconds.
-  int64(parseBiggestUInt(id) shr 22) + 1_420_070_400_000
+func parseSums*(text: string): Table[string, string] =
+  for line in text.splitLines:
+    let parts = line.splitWhitespace
+    if parts.len == 2: result[parts[0]] = parts[1]
+
+func sumsText*(sums: Table[string, string]): string =
+  for name in toSeq(sums.keys).sorted: result.add name & " " & sums[name] & "\n"
+
+func isStale*(name: string, local, recorded: Table[string, string]): bool =
+  ## An uploaded emoji is replaced only when its recorded image differs
+  ## from the local one; without a record it is taken as current.
+  name in recorded and recorded[name] != local.getOrDefault(name)
 
 proc bakeEmojis*(diceDir, outDir: string): int =
   ## Writes `<emoji name>.png` for every die face and state; returns the
@@ -53,7 +62,7 @@ proc bakeEmojis*(diceDir, outDir: string): int =
       let path = outDir / emojiName(f.key, s) & ".png"
       let png = emojiImage(face, s).encodeImage(PngFormat)
       doAssert png.len < MaxBytes, path & " is too large"
-      discard writeIfChanged(path, png)
+      writeFile(path, png)
       inc result
 
 proc emojiBody*(name, png: string): string =
@@ -73,31 +82,35 @@ func idsModule*(ids: seq[(string, string)]): string =
       (if i < ids.high: ",\n" else: "}.toTable\n")
 
 when isMainModule:
-  import std/[httpclient, sets, times]
+  import std/[httpclient, sets]
   import bake, discordapi
   const
     DiceDir = "assets/dice"
     EmojiDir = "bin/emoji"
   let cmd = if paramCount() >= 1: paramStr(1) else: ""
   if cmd notin ["bake", "upload"]: quit "usage: emoji bake | emoji upload"
-  if cmd == "bake" or not dirExists(EmojiDir):
-    if not dirExists(DiceDir):
-      discard bakeAll("assets/fonts/Dicier-Round-Heavy.otf", DiceDir)
-    echo bakeEmojis(DiceDir, EmojiDir), " emojis baked"
+  # Upload bakes too, so it never sends images older than the code.
+  if not dirExists(DiceDir):
+    discard bakeAll("assets/fonts/Dicier-Round-Heavy.otf", DiceDir)
+  echo bakeEmojis(DiceDir, EmojiDir), " emojis baked"
   if cmd == "upload":
-    # Uploads what the app lacks and replaces emojis whose image is newer
-    # than their upload, so a broken run can simply rerun.
+    # Uploads what the app lacks and replaces emojis whose image changed
+    # since its upload, so a broken run can simply rerun.
     let path = "/applications/" & appId() & "/emojis"
     var ids: seq[(string, string)]
     var ours: HashSet[string]
-    for f in walkFiles(EmojiDir / "*.png"): ours.incl f.splitFile.name
+    var local: Table[string, string]
+    for f in walkFiles(EmojiDir / "*.png"):
+      ours.incl f.splitFile.name
+      local[f.splitFile.name] = fnv1a(readFile(f))
+    let recorded = if fileExists(SumsFile): parseSums(readFile(SumsFile))
+                   else: initTable[string, string]()
     var stale: seq[string]
     echo "checking the emojis already on Discord"
     for e in parseJson(discord(HttpGet, path))["items"]:
       let (name, id) = (e["name"].getStr, e["id"].getStr)
       if name notin ours: continue
-      let changed = getLastModificationTime(EmojiDir / name & ".png")
-      if changed.toUnix * 1000 > uploadedAt(id): stale.add id
+      if isStale(name, local, recorded): stale.add id
       else:
         ids.add (name, id)
         ours.excl name
@@ -114,4 +127,5 @@ when isMainModule:
       inc n
       if n mod 50 == 0 or n == ours.len: echo n, " of ", ours.len, " uploaded"
     writeFile("apps/nimbot/emojiids.nim", idsModule(ids))
+    writeFile(SumsFile, sumsText(local))
     echo ids.len, " emojis ready; rebuild with nimble bot and redeploy"
