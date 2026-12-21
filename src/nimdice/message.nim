@@ -3,7 +3,7 @@
 
 type
   Accent* = enum
-    acNeutral, acPositive, acNegative
+    acNeutral, acCrit, acMiss, acPass, acFail
 
   DieState* = enum
     dsNeutral, dsPositive, dsNegative, dsDropped
@@ -14,7 +14,7 @@ type
     state*: DieState
 
   BlockKind* = enum
-    bkDice, bkText, bkButtons
+    bkDice, bkText, bkButtons, bkSeparator
 
   Block* = object
     kind*: BlockKind
@@ -27,3 +27,4 @@ type
     accent*: Accent
     command*: string
     blocks*: seq[Block]
+    isError*: bool  ## a typo or limit, shown only to whoever typed it

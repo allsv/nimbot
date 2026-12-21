@@ -28,6 +28,19 @@ task enby, "Run the enby GUI":
   exec "nim c -d:release --hints:off --path:src -o:bin/enby apps/enby/enby.nim"
   exec (when defined(windows): "bin\\enby" else: "bin/enby")
 
+task bot, "Build the bot's WebAssembly for the Worker":
+  # danger goes on the command line: set in wasm.nims it is read too late
+  exec "nim c -d:danger --hints:off --nimcache:nimcache/bot " &
+    "-o:apps/nimbot/worker/nimbot.wasm apps/nimbot/wasm.nim"
+
+# Both need DISCORD_APP_ID set; they ask for the bot token with hidden typing
+# unless DISCORD_TOKEN is set.
+task register, "Register the slash commands with Discord":
+  exec "nim r -d:ssl --hints:off --path:src tools/register.nim"
+
+task emojis, "Bake and upload the dice emojis to Discord":
+  exec "nim r -d:ssl -d:release --hints:off --path:src tools/emoji.nim upload"
+
 task test, "Run the tests":
   # nimble's own test runner cannot see silky installed at a commit
   for f in listFiles("tests"):

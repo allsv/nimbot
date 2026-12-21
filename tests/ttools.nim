@@ -1,0 +1,41 @@
+import std/[base64, json, strutils, tables, unittest]
+import nimdice
+import ../tools/[emoji, register]
+
+test "every command is registered with one required dice option":
+  let cmds = parseJson(commandsPayload())
+  check cmds.len == Commands.len
+  for c in cmds:
+    check c["type"].getInt == 1
+    check c["description"].getStr.len in 1..100
+    let option = c["options"][0]
+    check option["name"].getStr == "dice"
+    check option["type"].getInt == 3
+    check option["required"].getBool
+    check option["description"].getStr.len in 1..100
+
+test "an emoji upload carries the png as a data url":
+  let body = parseJson(emojiBody("d6_6", "\x89PNG"))
+  check body["name"].getStr == "d6_6"
+  check body["image"].getStr == "data:image/png;base64," & encode("\x89PNG")
+
+test "the id module lists emojis by name":
+  let src = idsModule(@[("d6_2", "9"), ("d6_1", "8")])
+  check "\"d6_1\": \"8\"" in src and "\"d6_2\": \"9\"" in src
+  check src.find("d6_1") < src.find("d6_2")
+
+test "an image fingerprint is stable":
+  check fnv1a("") == "cbf29ce484222325"
+  check fnv1a("a") == "af63dc4c8601ec8c"
+
+test "the upload record reads back":
+  let sums = {"d6_2": "bb", "d6_1": "aa"}.toTable
+  check sumsText(sums) == "d6_1 aa\nd6_2 bb\n"
+  check parseSums(sumsText(sums)) == sums
+
+test "only emojis whose image changed are replaced":
+  let local = {"d6_1": "aa", "d6_2": "new", "d6_3": "cc"}.toTable
+  let recorded = {"d6_1": "aa", "d6_2": "old"}.toTable
+  check not isStale("d6_1", local, recorded)  # same image
+  check isStale("d6_2", local, recorded)      # changed image
+  check not isStale("d6_3", local, recorded)  # no record: taken as current

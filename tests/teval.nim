@@ -87,3 +87,35 @@ test "audit fixes: drops pick the earliest die on ties":
   let keep = run("4d6k2", [4, 6, 4, 1])
   check keep.total == 10
   check dfDropped in keep.trace.dice[0].flags and dfDropped notin keep.trace.dice[2].flags
+
+suite "plain rolls mark the highest and lowest faces":
+  test "every kept die at its highest or lowest face is marked":
+    let r = run("3d6", [6, 1, 3])
+    check dfMax in r.trace.dice[0].flags and dfMin in r.trace.dice[1].flags
+    check r.trace.dice[2].flags * {dfMax, dfMin} == {}
+    check r.outcomes == {}  # three dice decide this roll, not one
+
+  test "a roll decided by one die says so":
+    check ocTop in run("d20+5", [20]).outcomes
+    check ocBottom in run("d20+5", [1]).outcomes
+    check ocTop in run("2d20kh", [20, 3]).outcomes   # one kept die
+    check run("d20+5", [20]).total == 25              # no rule effect
+
+  test "dropped dice are not marked":
+    let r = run("4d6dl", [1, 6, 3, 4])
+    check r.trace.dice[0].flags * {dfMax, dfMin} == {}
+    check dfMax in r.trace.dice[1].flags
+
+  test "every die kind knows its range":
+    check dfMax in run("d1", [1]).trace.dice[0].flags
+    check dfMin notin run("d1", [1]).trace.dice[0].flags
+    check dfMax in run("dF", [6]).trace.dice[0].flags
+    check dfMin in run("dF", [1]).trace.dice[0].flags
+    check dfMax in run("d%", [10, 10]).trace.dice[0].flags   # 00 + 0 = 100
+    check dfMax in run("d66", [6, 6]).trace.dice[0].flags
+    check dfMin in run("d66", [1, 1]).trace.dice[0].flags
+
+  test "nimble rolls keep their own rules":
+    # the 6 crits and rolls one more die (the 4) under Nimble rules
+    let r = run("3d6", [6, 1, 3, 4], prHomebrew)
+    for d in r.trace.dice: check d.flags * {dfMax, dfMin} == {}

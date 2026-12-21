@@ -7,7 +7,8 @@ import ast
 type
   DieFlag* = enum
     dfDropped, dfFromExplosion, dfExploded, dfRerolled, dfSuccess,
-    dfFailure, dfCrit, dfMiss, dfNat1, dfNat20, dfVicious
+    dfFailure, dfCrit, dfMiss, dfNat1, dfNat20, dfVicious,
+    dfMax, dfMin  ## plain rolls: highest or lowest face, no rule effect
 
   DieRoll* = object
     value*: Num
@@ -16,7 +17,8 @@ type
     flags*: set[DieFlag]
 
   Outcome* = enum
-    ocCrit, ocMiss, ocNat1, ocNat20, ocPass, ocFail
+    ocCrit, ocMiss, ocNat1, ocNat20, ocPass, ocFail,
+    ocTop, ocBottom  ## plain rolls decided by one die at an extreme
 
   Trace* = ref object
     node*: Node
@@ -78,6 +80,13 @@ proc rollOne*[R](c: var Ctx, rng: var R, n: Node): DieRoll =
     let r = c.face(rng, size, n.pos)
     result.faces = @[l, r]
     result.value = l * 10 + r
+
+func valueRange*(n: Node): (Num, Num) =
+  ## The lowest and highest value one die of this term can show.
+  case n.die
+  of dkFudge: (-1'i64, 1'i64)
+  of dkDigits: (11'i64, Num(n.sides))
+  else: (1'i64, Num(n.sides))
 
 func dropBy*(dice: var seq[DieRoll], count: int, highest: bool) =
   ## Drops `count` live dice, lowest (or highest) first, earliest on ties.

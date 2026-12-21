@@ -90,6 +90,20 @@ func advTerm(roll: Roll): Node =
     if n.sides == 20 and wkAttack notin roll.words: return n
   if terms.len > 0: terms[0] else: nil
 
+func markExtremes(dice: var seq[DieRoll], n: Node) =
+  ## Plain rolls flag kept dice at their highest or lowest face, for
+  ## display only.
+  let (lo, hi) = n.valueRange
+  for d in dice.mitems:
+    if dfDropped in d.flags: continue
+    if d.value >= hi: d.flags.incl dfMax
+    elif d.value <= lo: d.flags.incl dfMin
+
+func keptDice(t: Trace, kept: var seq[DieRoll]) =
+  for d in t.dice:
+    if dfDropped notin d.flags: kept.add d
+  for child in t.children: keptDice(child, kept)
+
 proc evalNode[R](c: var Ctx, rng: var R, roll: Roll, n: Node): Trace =
   result = Trace(node: n)
   if c.failed: return
@@ -103,6 +117,7 @@ proc evalNode[R](c: var Ctx, rng: var R, roll: Roll, n: Node): Trace =
         c.rollNimbleTerm(rng, roll, n)
       else:
         c.rollGeneric(rng, n)
+    if roll.profile == prNone: markExtremes(result.dice, n)
     result.value = termValue(n, result.dice)
   of nkNeg:
     let x = c.evalNode(rng, roll, n.operand)
@@ -139,6 +154,12 @@ proc evaluate*[R](roll: Roll, rng: var R): Res[seq[RollResult]] =
     let t = c.evalNode(rng, roll, roll.expr)
     if c.failed: break
     var r = RollResult(trace: t, total: t.value, outcomes: c.outcomes)
+    if roll.profile == prNone:
+      var kept: seq[DieRoll]
+      keptDice(t, kept)
+      if kept.len == 1:
+        if dfMax in kept[0].flags: r.outcomes.incl ocTop
+        elif dfMin in kept[0].flags: r.outcomes.incl ocBottom
     if ocMiss in r.outcomes: r.total = 0  # a book miss has no effect
     if roll.hasTarget:
       r.outcomes.incl(if r.total >= roll.target: ocPass else: ocFail)
