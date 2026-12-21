@@ -20,19 +20,21 @@ const wasi = {
 };
 
 export function makeHandler(module) {
-  let nim = null;  // one instance and one seed per Worker instance
+  // Started when the Worker loads, so the first request does not pay for
+  // it; seeding waits for that request, as Workers allow no random numbers
+  // at startup. One instance and one seed per Worker instance.
+  const nim = new WebAssembly.Instance(module, { wasi_snapshot_preview1: wasi }).exports;
+  nim._initialize();
+  nim.NimMain();
+  let seeded = false;
   let key = null;
 
-  function start() {
-    nim = new WebAssembly.Instance(module, { wasi_snapshot_preview1: wasi }).exports;
-    nim._initialize();
-    nim.NimMain();
-    const seed = crypto.getRandomValues(new Uint32Array(2));
-    nim.nimbotSeed(seed[0], seed[1]);
-  }
-
   function roll(line) {
-    if (!nim) start();
+    if (!seeded) {
+      const seed = crypto.getRandomValues(new Uint32Array(2));
+      nim.nimbotSeed(seed[0], seed[1]);
+      seeded = true;
+    }
     const bytes = encoder.encode(line);
     const at = nim.nimbotInput(bytes.length);
     new Uint8Array(nim.memory.buffer, at, bytes.length).set(bytes);
@@ -53,6 +55,9 @@ export function makeHandler(module) {
 
   return {
     async fetch(request, env) {
+      if (!env.DISCORD_PUBLIC_KEY) {
+        return new Response("DISCORD_PUBLIC_KEY is not set", { status: 500 });
+      }
       const body = await request.text();
       if (!(await signedByDiscord(request, body, env))) {
         return new Response("invalid request signature", { status: 401 });

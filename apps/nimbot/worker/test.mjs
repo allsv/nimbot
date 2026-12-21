@@ -58,9 +58,21 @@ test("roll again runs the command in its id", async () => {
   assert.equal(res.status, 200);
   const reply = await res.json();
   assert.equal(reply.data.flags, 32768);
-  assert.match(reply.data.components[0].components[1].content, /^## Total \d+/);
+  // the dice heading and the total share the first text component
+  assert.match(reply.data.components[0].components[0].content,
+               /^# .+\n## Total \d+/);
 });
 
 test("unknown interaction types get 400", async () => {
   assert.equal((await send({ type: 99 })).status, 400);
+});
+
+test("a missing public key says so instead of crashing", async () => {
+  const text = JSON.stringify({ type: 1 });
+  const res = await worker.fetch(new Request("https://nimbot.test/", {
+    method: "POST", body: text,
+    headers: { "X-Signature-Ed25519": "00".repeat(64), "X-Signature-Timestamp": "1" },
+  }), {});
+  assert.equal(res.status, 500);
+  assert.equal(await res.text(), "DISCORD_PUBLIC_KEY is not set");
 });
