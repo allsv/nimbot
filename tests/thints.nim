@@ -17,6 +17,8 @@ test "typed text comes first, with its error when it does not parse":
 
 test "letters being typed are completed":
   check "2d6 adv" in hints("2d6 a", prHomebrew).mapIt(it.value)
+  # half a word is not an error worth showing while it can be completed
+  check hints("2d6 a", prHomebrew)[0].value == "2d6 adv"
   check "2d6 adv" notin hints("2d6 a", prNone).mapIt(it.value)
   check "4d6dl" in hints("4d6d", prNone).mapIt(it.value)
   check hints("2d6 a", prHomebrew).len <= 25

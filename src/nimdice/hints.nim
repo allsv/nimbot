@@ -27,7 +27,8 @@ func completions*(text: string, profile: Profile): seq[Completion] =
   let fragment = text[start .. ^1].toLowerAscii
   if fragment.len == 0: return
   let token = text[text.rfind(' ') + 1 .. ^1]
-  let glued = token.len > fragment.len  # letters right after a die
+  # letters right after a die: "4d6d" yes, "2d" no (that d makes the die)
+  let glued = 'd' in token[0 ..< token.len - fragment.len].toLowerAscii
   template offer(sp: untyped) =
     if sp.desc.len > 0 and sp.text.startsWith(fragment):
       result.add Completion(text: text[0 ..< start] & sp.text, word: sp.text,
@@ -51,6 +52,9 @@ func hints*(text: string, profile: Profile, limit = 25): seq[Hint] =
       add(e, e)
     return
   let parsed = parseRoll(typed, profile)
-  add(if parsed.ok: typed else: typed & " · " & parsed.err.msg, typed)
-  for c in completions(typed, profile):
+  let words = completions(typed, profile)
+  # Half a word is shown completed, not as an error.
+  if parsed.ok: add(typed, typed)
+  elif words.len == 0: add(typed & " · " & parsed.err.msg, typed)
+  for c in words:
     add(c.text & " · " & c.desc, c.text)
