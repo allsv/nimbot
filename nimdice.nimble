@@ -21,9 +21,13 @@ task bench, "Run benchmarks":
 task bake, "Bake the dice face images":
   exec "nim r -d:release --hints:off --path:src tools/bake.nim assets/dice"
 
-task enby, "Run the enby GUI":
+proc bakeIfMissing() =
+  ## The dice faces are generated, not committed; enby and its tests need them.
   if not dirExists("assets/dice") or listFiles("assets/dice").len == 0:
     exec "nim r -d:release --hints:off --path:src tools/bake.nim assets/dice"
+
+task enby, "Run the enby GUI":
+  bakeIfMissing()
   # Builds bin/enby first; run that directly afterwards to skip the compile.
   exec "nim c -d:release --hints:off --path:src -o:bin/enby apps/enby/enby.nim"
   exec (when defined(windows): "bin\\enby" else: "bin/enby")
@@ -42,6 +46,7 @@ task emojis, "Bake and upload the dice emojis to Discord":
   exec "nim r -d:ssl -d:release --hints:off --path:src tools/emoji.nim upload"
 
 task test, "Run the tests":
+  bakeIfMissing()
   # nimble's own test runner cannot see silky installed at a commit
   for f in listFiles("tests"):
     let name = f.rsplit({'/', '\\'}, 1)[^1]
