@@ -33,7 +33,8 @@ task bot, "Build the bot's WebAssembly for the Worker":
   exec "nim c -d:danger --hints:off --nimcache:nimcache/bot " &
     "-o:apps/nimbot/worker/nimbot.wasm apps/nimbot/wasm.nim"
 
-# Both need DISCORD_APP_ID and DISCORD_TOKEN set in your own terminal.
+# Both need DISCORD_APP_ID set; they ask for the bot token with hidden typing
+# unless DISCORD_TOKEN is set.
 task register, "Register the slash commands with Discord":
   exec "nim r -d:ssl --hints:off --path:src tools/register.nim"
 

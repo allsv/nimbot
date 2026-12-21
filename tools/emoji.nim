@@ -91,21 +91,27 @@ when isMainModule:
     var ids: seq[(string, string)]
     var ours: HashSet[string]
     for f in walkFiles(EmojiDir / "*.png"): ours.incl f.splitFile.name
+    var stale: seq[string]
+    echo "checking the emojis already on Discord"
     for e in parseJson(discord(HttpGet, path))["items"]:
       let (name, id) = (e["name"].getStr, e["id"].getStr)
       if name notin ours: continue
       let changed = getLastModificationTime(EmojiDir / name & ".png")
-      if changed.toUnix * 1000 > uploadedAt(id):
-        discard discord(HttpDelete, path & "/" & id)
+      if changed.toUnix * 1000 > uploadedAt(id): stale.add id
       else:
         ids.add (name, id)
         ours.excl name
+    for i, id in stale:
+      discard discord(HttpDelete, path & "/" & id)
+      if (i + 1) mod 50 == 0 or i == stale.high:
+        echo i + 1, " of ", stale.len, " changed emojis removed"
+    echo "uploading ", ours.len, " emojis"
     var n = 0
     for name in ours:
       let png = readFile(EmojiDir / name & ".png")
       let made = parseJson(discord(HttpPost, path, emojiBody(name, png)))
       ids.add (name, made["id"].getStr)
       inc n
-      if n mod 50 == 0: echo n, " of ", ours.len, " uploaded"
+      if n mod 50 == 0 or n == ours.len: echo n, " of ", ours.len, " uploaded"
     writeFile("apps/nimbot/emojiids.nim", idsModule(ids))
     echo ids.len, " emojis ready; rebuild with nimble bot and redeploy"
