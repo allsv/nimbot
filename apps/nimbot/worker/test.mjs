@@ -76,3 +76,16 @@ test("a missing public key says so instead of crashing", async () => {
   assert.equal(res.status, 500);
   assert.equal(await res.text(), "DISCORD_PUBLIC_KEY is not set");
 });
+
+test("autocomplete requests are refused", async () => {
+  const res = await send({ type: 4, data: { name: "nimroll",
+    options: [{ name: "dice", type: 3, value: "2d6 a", focused: true }] } });
+  assert.equal(res.status, 400);
+});
+
+test("review focus: a command from a DM, with no server, is answered", async () => {
+  const res = await send({ type: 2, user: { id: "1" },
+    data: { name: "roll", options: [{ name: "dice", type: 3, value: "d20" }] } });
+  assert.equal(res.status, 200);
+  assert.equal((await res.json()).data.flags, 32768);
+});

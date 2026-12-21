@@ -39,3 +39,18 @@ test "only emojis whose image changed are replaced":
   check not isStale("d6_1", local, recorded)  # same image
   check isStale("d6_2", local, recorded)      # changed image
   check not isStale("d6_3", local, recorded)  # no record: taken as current
+
+test "commands install on servers and accounts":
+  let cmds = parseJson(commandsPayload())
+  for c in cmds:
+    check c["integration_types"].to(seq[int]) == @[0, 1]
+    check c["contexts"].to(seq[int]) == @[0, 1, 2]
+    # no autocomplete: Discord would call the Worker on every keystroke
+    check not c["options"][0].hasKey("autocomplete")
+
+test "registering for everyone clears a test server's own copies":
+  check registerRoutes("1", "") ==
+    @[("/applications/1/commands", commandsPayload())]
+  check registerRoutes("1", "9") ==
+    @[("/applications/1/commands", commandsPayload()),
+      ("/applications/1/guilds/9/commands", "[]")]

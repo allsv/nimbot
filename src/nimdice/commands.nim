@@ -23,6 +23,8 @@ const
     CommandSpec(name: "nraw", profile: prBook,
                 desc: "Roll with Nimble rules as written")]
   NotACommand = "Start with /roll, /nimroll or /nimraw"
+  DiceOption* = "dice"
+  DiceOptionDesc* = "Dice to roll, like 2d6+3"
 
 func profileOf*(command: string): (bool, Profile) =
   ## The rules `/command` rolls with; `false` when there is no such command.

@@ -47,6 +47,20 @@ func readInt(p: var Parser): Num =
 func wordEnd(p: Parser, n: int): bool =
   p.peek(n) notin Letters + Digits
 
+func levelEnd(p: Parser, kind: WordKind, len: int): int =
+  ## Where an advantage word's level ends: `adv5` is one word.
+  result = len
+  if kind in {wkAdv, wkDis}:
+    while p.peek(result) in Digits: inc result
+
+func level(p: var Parser, len, after: int): int =
+  ## The level written after `adv` or `dis`; 1 when there is none.
+  let digits = p.t[p.i + len ..< p.i + after]
+  if digits.len == 0: return 1
+  result = if digits.len <= 4: parseInt(digits) else: 0
+  if result notin 1..MaxDicePerTerm:
+    p.fail("advantage levels go from 1 to " & $MaxDicePerTerm, p.i)
+
 func parseLabel(p: var Parser): string =
   let start = p.i
   inc p.i
@@ -120,17 +134,18 @@ func parseMods(p: var Parser, n: Node) =
   while not p.failed:
     let (found, kind, len) = matchWord(p.t, p.i)
     if not found: break
-    if not p.wordEnd(len) and not matchWord(p.t, p.i + len)[0]: break
+    let after = p.levelEnd(kind, len)
+    if not p.wordEnd(after) and not matchWord(p.t, p.i + after)[0]: break
     if p.profile == prNone:
       p.fail("'" & p.t[p.i ..< p.i + len] &
              "' only works in /nimroll and /nimraw", p.i)
-    elif kind notin {wkAdv .. wkDis3}:
+    elif kind notin {wkAdv, wkDis}:
       p.gluedWords.incl kind
     elif n.mods.len > 0 or n.die != dkStd:
       p.fail("'" & taught(kind) & "' needs plain dice like 2d6", p.i)
-    else:
-      n.advWords.incl kind
-    p.i += len
+    elif kind == wkAdv: n.adv += p.level(len, after)
+    else: n.dis += p.level(len, after)
+    p.i += after
   let save = p.i
   p.skipSpaces
   if p.peek == '[': n.label = p.parseLabel
@@ -223,12 +238,16 @@ func parseExpr(p: var Parser, minPower: int): Node =
 func parseWord(p: var Parser, roll: var Roll): bool =
   ## Reads a Nimble word at the cursor if there is one.
   let (found, kind, len) = matchWord(p.t, p.i)
-  if not found or not p.wordEnd(len): return false
+  if not found: return false
+  let after = p.levelEnd(kind, len)
+  if not p.wordEnd(after): return false
   if p.profile == prNone:
     p.fail("'" & p.t[p.i ..< p.i + len] &
            "' only works in /nimroll and /nimraw", p.i)
   roll.words.incl kind
-  p.i += len
+  if kind == wkAdv: roll.adv += p.level(len, after)
+  elif kind == wkDis: roll.dis += p.level(len, after)
+  p.i += after
   true
 
 func parseRoll*(text: string, profile: Profile): Res[Roll] =
@@ -267,6 +286,10 @@ func parseRoll*(text: string, profile: Profile): Res[Roll] =
   if p.failed: failure[Roll](p.err.msg, p.err.pos)
   else: success(roll)
 
+func levelText(kind: WordKind, level: int): string =
+  ## `adv` for one level, `adv5` for five; nothing for none.
+  if level == 0: "" elif level == 1: taught(kind) else: taught(kind) & $level
+
 func power*(n: Node): int =
   ## Binding strength, for printing brackets only where needed.
   case n.kind
@@ -287,7 +310,7 @@ func `$`*(n: Node): string =
     for m in n.mods:
       s.add taught(m.kind)
       if m.hasArg: s.add $m.arg
-    for w in n.advWords: s.add taught(w)
+    s.add levelText(wkAdv, n.adv) & levelText(wkDis, n.dis)
     if n.label.len > 0: s.add "[" & n.label & "]"
     s
   of nkNeg:
@@ -311,7 +334,11 @@ func `$`*(r: Roll): string =
     if w == wkAttack: result.add taught(w) & " "
   result.add $r.expr
   for w in r.words:
-    if w != wkAttack: result.add " " & taught(w)
+    case w
+    of wkAttack: discard
+    of wkAdv: result.add " " & levelText(wkAdv, r.adv)
+    of wkDis: result.add " " & levelText(wkDis, r.dis)
+    else: result.add " " & taught(w)
   if r.hasTarget: result.add " vs " & $r.target
   if r.repeat > 1: result.add " x" & $r.repeat
   if r.label.len > 0: result.add " [" & r.label & "]"

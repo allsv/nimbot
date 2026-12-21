@@ -9,8 +9,7 @@ type
     mkReroll, mkRerollAll, mkSuccess, mkFailure
 
   WordKind* = enum
-    wkAdv, wkAdv2, wkAdv3, wkDis, wkDis2, wkDis3, wkVicious, wkNoCrit,
-    wkNoMiss, wkOpen, wkAttack
+    wkAdv, wkDis, wkVicious, wkNoCrit, wkNoMiss, wkOpen, wkAttack
 
   Spelling*[T] = object
     text*: string
@@ -38,12 +37,8 @@ const
     sp("f", mkFailure, "subtract dice showing N or less")]
 
   WordSpellings*: seq[Spelling[WordKind]] = @[
-    sp("adv", wkAdv, "advantage"),
-    sp("adv2", wkAdv2, "double advantage"),
-    sp("adv3", wkAdv3, "triple advantage"),
-    sp("dis", wkDis, "disadvantage"),
-    sp("dis2", wkDis2, "double disadvantage"),
-    sp("dis3", wkDis3, "triple disadvantage"),
+    sp("adv", wkAdv, "advantage; adv2, adv3 or more for more levels"),
+    sp("dis", wkDis, "disadvantage; dis2, dis3 or more for more levels"),
     sp("vic", wkVicious, "vicious"),
     sp("nocrit", wkNoCrit, "cannot crit"),
     sp("nomiss", wkNoMiss, "cannot miss"),

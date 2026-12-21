@@ -1,19 +1,17 @@
 import std/[sequtils, unittest]
 import ../apps/enby/[suggest, tray]
 
-test "command picker":
+test "command picker matches anywhere in the name, starts first":
   check suggest("/nim").mapIt(it.title) == @["/nimroll", "/nimraw"]
   check suggest("/nim")[0].insert == "/nimroll "
+  check suggest("/roll").mapIt(it.title) ==
+    @["/roll", "/nimroll", "/vroll", "/nroll"]
   check suggest("/zzz").len == 0
   check suggest("").len == 0
 
-test "word and letter suggestions":
-  check suggest("/nimroll 2d6+3 a").mapIt(it.title) ==
-    @["adv", "adv2", "adv3", "atk"]
-  check suggest("/nimroll 2d6+3 a")[1].insert == "/nimroll 2d6+3 adv2"
-  check suggest("/roll 2d6 a").len == 0
-  check suggest("/roll 4d6k").mapIt(it.title) == @["k", "kl"]
-  check suggest("/roll 4d6k")[1].insert == "/roll 4d6kl"
+test "after a command there are no choices, as in Discord":
+  check suggest("/nimroll ").len == 0
+  check suggest("/nimroll 2d6 a").len == 0
 
 test "dice tray":
   check addDie("", 6) == "/roll d6"

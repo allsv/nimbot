@@ -1,9 +1,11 @@
 ## enby: a Discord-style playground that runs nimbot's commands locally.
 
-import std/[os, sets, strutils, times]
+import std/[os, sets, strutils, times, unicode]
 import pixie, silky
 import nimdice, nimdice/osseed
 import markdown, suggest, theme, tray
+import ../nimbot/emojis
+import ../../tools/emoji
 
 const
   DiceSize = 44
@@ -18,11 +20,15 @@ const
   HeaderH = 40.0'f32
   InputH = 48.0'f32
   TileH = 48.0'f32
-  RowH = 48.0'f32
+  RowH = 60.0'f32       # a command in the picker
   PickerChrome = 42.0'f32
+  MinFeedH = 60.0'f32
   NarrowW = 720.0'f32
   # Avatar, accent bar and card padding beside a message's dice.
   CardChrome = 150.0'f32
+  AccentW = 5.0'f32  # Discord's accent strip, measured at 100% zoom
+  Symbols = ["★", "✖"]
+  SymbolSize = 13.0'f32
 
 var
   window*: Window
@@ -31,14 +37,16 @@ var
   input*: string
   rng: Rng
   baked: HashSet[string]
+  shapes: set[0..20]  # tray tiles whose die shape is loaded
   pending: string  # a "Roll again" line to run after this frame
   follow: int      # frames left to pin the feed to its end
-  stamps: seq[(string, string)]  # each result's typed line and time
+  stamps: seq[string]  # each result's time
   rulesOpen: bool
   winW: float32    # window width; sk.size is the current box inside ui:
 
-proc useDiceDir*(dir: string) =
-  ## Which faces have images; the others show as number chips.
+proc useEmojiDir*(dir: string) =
+  ## Which emojis have images, as Discord shows them; other dice show as
+  ## number chips.
   baked.clear()
   if dirExists(dir):
     for f in walkFiles(dir / "*.png"):
@@ -53,7 +61,7 @@ proc setInput*(line: string) =
 proc post(line: string) =
   feed.add runCommand(line, rng)
   stamps.setLen feed.len - 1
-  stamps.add (line.strip, now().format("'Today at' HH:mm"))
+  stamps.add now().format("HH:mm")
   follow = 2  # the new result's size is only known a frame later
 
 proc submit*() =
@@ -76,41 +84,13 @@ func cardFor(a: Accent): string =
   of acFail: "card.fail"
   of acNeutral: "card.neutral"
 
-func isTagLine(spans: seq[markdown.Span]): bool =
-  spans.len > 0 and (spans[0].text.startsWith("★") or
-    spans[0].text.startsWith("✖") or spans[0].text.startsWith("PASS") or
-    spans[0].text.startsWith("FAIL"))
-
-proc drawTags(id, line: string) =
-  ## Outcome labels as pills: icon, word and colour all carry the outcome.
-  let tags = line.split("  ")
-  for k, tag in tags:
-    var icon = ""
-    var word = tag
-    var colour: ColorRGBX = Text
-    if tag.startsWith("★ ") or tag.startsWith("✖ "):
-      icon = if tag.startsWith("★"): "star" else: "skull"
-      word = tag[4 .. ^1]
-    if tag.startsWith("★"): colour = theme.Positive
-    if tag.startsWith("✖"): colour = Negative
-    if tag == "PASS": colour = Pass
-    if tag == "FAIL": colour = Fail
-    group id & " tag " & $k:
-      layout LeftToRight
-      itemSpacing 4
-      horizontalPadding 7
-      verticalPadding 3
-      hug()
-      patch "round4.9patch", 4
-      tint TagBg
-      if icon.len > 0:
-        rectangle id & " tag icon " & $k:
-          size 14, 14
-          image "icons/" & icon, colour
-      text id & " tag text " & $k:
-        font "SmallBold"
-        tint colour
-        characters word
+func symbolParts(text: string): seq[string] =
+  ## `text` split so each outcome symbol is a part of its own.
+  for r in text.runes:
+    let c = $r
+    if c in Symbols: result.add c
+    elif result.len > 0 and result[^1] notin Symbols: result[^1].add c
+    else: result.add c
 
 proc drawSpans(id: string, style: LineStyle, spans: seq[markdown.Span]) =
   group id:
@@ -128,40 +108,33 @@ proc drawSpans(id: string, style: LineStyle, spans: seq[markdown.Span]) =
         if sp.strike: Muted
         elif style == lsSubtext and not sp.bold: Muted
         else: Text
-      text id & " " & $j:
-        font face
-        tint colour
-        characters sp.text
-        if sp.strike:
-          rectangle id & " strike " & $j:
-            height 1
-            fillWidth()
+      for k, part in symbolParts(sp.text):
+        let pid = id & " " & $j & " " & $k
+        if part in Symbols:
+          rectangle pid:  # Noto Sans has no ★ or ✖
+            size SymbolSize, SymbolSize
             centerY()
-            tint Muted
+            semanticKind "Symbol"
+            semanticText part
+            image (if part == "★": "glyph/star" else: "glyph/cross"), colour
+        else:
+          text pid:
+            font face
+            tint colour
+            characters part
+            if sp.strike:
+              rectangle pid & " strike":
+                height 1
+                fillWidth()
+                centerY()
+                tint Muted
 
 proc drawText(bid, md: string) =
-  let lines = parseBlock(md)
-  var l = 0
-  while l < lines.len:
-    let (style, spans) = lines[l]
-    if style == lsHeader and l + 1 < lines.len and isTagLine(lines[l + 1][1]):
-      group bid & " head " & $l:
-        layout LeftToRight
-        itemSpacing 10
-        hug()
-        drawSpans(bid & " line " & $l, style, spans)
-        var tags = ""
-        for sp in lines[l + 1][1]: tags.add sp.text
-        group bid & " tags " & $l:
-          layout LeftToRight
-          itemSpacing 6
-          verticalPadding 7
-          hug()
-          drawTags(bid & " t" & $l, tags)
-      l += 2
-    else:
-      drawSpans(bid & " line " & $l, style, spans)
-      inc l
+  for l, (style, spans) in parseBlock(md):
+    drawSpans(bid & " line " & $l, style, spans)
+    if style == lsHeader:
+      rectangle bid & " after " & $l:  # Discord's space below a heading
+        size 1, 4
 
 proc perRow(): int =
   ## Dice that fit beside the avatar; silky has no wrapping layout.
@@ -191,13 +164,15 @@ proc drawDice(bid: string, blk: Block) =
       hug()
       for k in row * perRow ..< min(blk.dice.len, (row + 1) * perRow):
         let d = blk.dice[k]
+        let name = emojiName(d.face, d.state)
         rectangle bid & " die " & $k:
           size DiceSize, DiceSize
           semanticKind "Die"
-          semanticText d.text
-          if d.face in baked:
-            image "dice/" & d.face, tintFor(d.state)
+          if d.face.len > 0 and name in baked:
+            semanticText name  # what Discord reads aloud for the emoji
+            image "emoji/" & name
           else:
+            semanticText d.text
             patch "round6.9patch", 6
             tint Field
             text bid & " chip " & $k:
@@ -214,77 +189,96 @@ proc drawDice(bid: string, blk: Block) =
 
 proc drawMessage(i: int, m: Message) =
   let id = "msg " & $i
-  let (line, time) = if i < stamps.len: stamps[i] else: (m.command, "")
+  let time = if i < stamps.len: stamps[i] else: ""
   group id:
-    layout LeftToRight
-    itemSpacing 14
+    layout TopToBottom
+    itemSpacing 2
     hug()
-    rectangle id & " avatar":
-      size 40, 40
-      semanticKind "Avatar"
-      image "brand/nimbot-avatar"
-    group id & " body":
-      layout TopToBottom
+    # Discord's reply line: who used which command, above the bot's name.
+    group id & " used":
+      layout LeftToRight
       itemSpacing 4
       hug()
-      group id & " who":
-        layout LeftToRight
-        itemSpacing 8
-        hug()
-        text id & " name":
-          font "Bold"
-          characters "nimbot"
-        text id & " time":
-          font "Small"
-          tint Muted
-          verticalPadding 2
-          characters time
-      group id & " used":
-        layout LeftToRight
+      rectangle id & " used indent":
+        size 19, 1
+      rectangle id & " connector":  # from the avatar up to the reply line
+        size 34, 12
+        image "connector"
+      text id & " used line":
+        font "Small"
+        characters "you used"
+      text id & " used command":
+        font "Small"
+        tint LinkBlue
+        characters m.command
+    group id & " row":
+      layout LeftToRight
+      itemSpacing 14
+      hug()
+      rectangle id & " avatar":
+        size 40, 40
+        semanticKind "Avatar"
+        image "brand/nimbot-avatar"
+      group id & " body":
+        layout TopToBottom
         itemSpacing 4
         hug()
-        text id & " used word":
-          font "Small"
-          tint Muted
-          characters "used"
-        group id & " used pill":
-          horizontalPadding 4
-          verticalPadding 1
+        group id & " who":
+          layout LeftToRight
+          itemSpacing 6
           hug()
-          patch "round4.9patch", 4
-          tint CodeBg
-          text id & " used line":
-            font "Code"
-            characters line
-      group id & " card":
-        layout TopToBottom
-        itemSpacing 6
-        horizontalPadding 16
-        verticalPadding 12
-        hug()
-        patch cardFor(m.accent) & ".9patch", 8
-        for b, blk in m.blocks:
-          let bid = id & " block " & $b
-          case blk.kind
-          of bkDice: drawDice(bid, blk)
-          of bkText: drawText(bid, blk.markdown)
-          of bkSeparator:
-            rectangle bid:
-              semanticKind "Divider"
-              size rowWidth(m), 1
-              tint DividerC
-          of bkButtons:
-            group bid:
-              layout LeftToRight
-              hug()
-              for (label, customId) in blk.buttons:
-                button label:
-                  if customId.startsWith("roll:"):
-                    pending = customId["roll:".len .. ^1]
+          text id & " name":
+            font "Bold"
+            characters "nimbot"
+          group id & " app":
+            horizontalPadding 4
+            verticalPadding 1
+            hug()
+            patch "round4.9patch", 4
+            tint AppBadge
+            text id & " app text":
+              font "SmallBold"
+              tint rgbx(255, 255, 255, 255)
+              characters "APP"
+          text id & " time":
+            font "Small"
+            tint Muted
+            verticalPadding 2
+            characters time
+        group id & " card":
+          layout TopToBottom
+          itemSpacing 6
+          # Discord insets text 16 px past its accent strip.
+          horizontalPadding AccentW + 16
+          verticalPadding 16
+          hug()
+          patch cardFor(m.accent) & ".9patch", 8
+          for b, blk in m.blocks:
+            let bid = id & " block " & $b
+            case blk.kind
+            of bkDice: drawDice(bid, blk)
+            of bkText: drawText(bid, blk.markdown)
+            of bkSeparator:
+              rectangle bid:
+                semanticKind "Divider"
+                size rowWidth(m), 1
+                tint DividerC
+            of bkButtons:
+              group bid:
+                layout LeftToRight
+                hug()
+                for (label, customId) in blk.buttons:
+                  button label:
+                    if customId.startsWith("roll:"):
+                      pending = customId["roll:".len .. ^1]
+
+proc optionBar(): bool =
+  ## A known command and a space: Discord names the option being typed.
+  ' ' in input and profileOf(input.strip(trailing = false).split(' ')[0])[0]
 
 proc drawPicker(options: seq[Suggestion]) =
-  if options.len == 0: return
-  let commands = ' ' notin input
+  if options.len == 0 and not optionBar(): return
+  let commands = options.len > 0
   group "picker":
     layout TopToBottom
     itemSpacing 2
@@ -294,10 +288,23 @@ proc drawPicker(options: seq[Suggestion]) =
     verticalPadding 8
     patch "round8.9patch", 8
     tint PickerBg
-    text "picker title":
-      font "SmallBold"
-      tint Muted
-      characters (if commands: "Commands matching " & input else: "Options")
+    if commands:
+      text "picker title":
+        font "SmallBold"
+        tint Muted
+        characters "Commands matching " & input
+    else:
+      group "picker option":  # Discord's bar naming the option being typed
+        layout LeftToRight
+        itemSpacing 8
+        hug()
+        text "picker option name":
+          font "Bold"
+          characters DiceOption
+        text "picker option desc":
+          font "Small"
+          tint Muted
+          characters DiceOptionDesc
     for k, s in options:
       group "pick " & $k:
         layout LeftToRight
@@ -319,16 +326,33 @@ proc drawPicker(options: seq[Suggestion]) =
           layout TopToBottom
           itemSpacing 0
           hug()
-          text "pick title " & $k:
-            font "Bold"
-            characters s.title
-          text "pick desc " & $k:
-            font "Small"
-            tint Muted
-            characters s.desc
+          group "pick head " & $k:
+            layout LeftToRight
+            itemSpacing 6
+            hug()
+            text "pick title " & $k:
+              font "Bold"
+              characters s.title
+            if commands and k == 0:
+              group "pick chip " & $k:  # the option Discord shows on the pick
+                horizontalPadding 6
+                verticalPadding 1
+                hug()
+                patch "round4.9patch", 4
+                tint ChipBg
+                text "pick chip text " & $k:
+                  font "Small"
+                  characters DiceOption
+          if s.desc.len > 0:
+            text "pick desc " & $k:
+              font "Small"
+              tint Muted
+              characters s.desc
         if commands:
           # Push "nimbot" to the right edge; fill would take its space too.
-          let used = 28 + max(sk.getTextSize("Bold", s.title).x,
+          let chip = if k == 0: sk.getTextSize("Small", DiceOption).x + 18
+                     else: 0'f32
+          let used = 28 + max(sk.getTextSize("Bold", s.title).x + chip,
                               sk.getTextSize("Small", s.desc).x) +
                      sk.getTextSize("Small", "nimbot").x + 3 * 12
           rectangle "pick gap " & $k:
@@ -385,8 +409,9 @@ proc drawTrayDice() =
         semanticKind "Button"
         semanticText label
         onClick: setInput(addDie(input, s))
-        if ("shape-d" & $s) in baked:
+        if s in shapes:
           rectangle "tile shape " & label:
+            semanticKind "Shape"
             size ShapeSize, ShapeSize
             center()
             image "shape/d" & $s, Text
@@ -439,14 +464,20 @@ proc frame*() =
   sk.beginUi(window, window.size)
   sk.clearScreen(Background)
   let enter = window.buttonPressed[KeyEnter]
-  let options = suggest(input)
+  let matches = suggest(input)
   winW = sk.size.x
   let narrow = winW < NarrowW
   let trayH = (if narrow: 2 * TileH + 10 else: TileH) + 16
+  # Only the commands that fit above a minimal feed, so the input and the
+  # tray stay on screen in a short or narrow window.
+  let room = sk.size.y - Pad - HeaderH - InputH - trayH - 3 * Gap - Pad -
+             MinFeedH - PickerChrome - Gap
+  let options = matches[0 ..< clamp(int(room / RowH), 0, matches.len)]
   let pickerH =
-    if options.len == 0: 0'f32
-    else: options.len.float32 * RowH + PickerChrome + Gap
-  let feedH = max(60'f32, sk.size.y - Pad - HeaderH - InputH - trayH -
+    if options.len > 0: options.len.float32 * RowH + PickerChrome + Gap
+    elif optionBar(): PickerChrome + Gap
+    else: 0'f32
+  let feedH = max(MinFeedH, sk.size.y - Pad - HeaderH - InputH - trayH -
                   pickerH - 3 * Gap - Pad)
   ui:
     group "root":
@@ -534,7 +565,48 @@ proc card(accent: ColorRGBX): Image =
   ctx.fillStyle = accent.color
   ctx.fillRoundedRect(rect(0, 0, 20, 20), 6)
   ctx.fillStyle = CardBg.color
-  ctx.fillRoundedRect(rect(4, 0, 16, 20), 0, 6, 6, 0)
+  ctx.fillRoundedRect(rect(AccentW, 0, 20 - AccentW, 20), 0, 6, 6, 0)
+
+proc star(): Image =
+  ## ★ in white, tinted per use.
+  result = newImage(32, 32)
+  let ctx = newContext(result)
+  ctx.fillStyle = rgba(255, 255, 255, 255)
+  ctx.beginPath()
+  for i in 0 ..< 10:
+    let r = (if i mod 2 == 0: 15.5 else: 6.5)
+    let a = PI / 2 + float(i) * PI / 5
+    let (x, y) = (16 + r * cos(a), 17 - r * sin(a))
+    if i == 0: ctx.moveTo(x, y) else: ctx.lineTo(x, y)
+  ctx.closePath()
+  ctx.fill()
+
+proc cross(): Image =
+  ## ✖ in white, tinted per use.
+  result = newImage(32, 32)
+  let ctx = newContext(result)
+  ctx.strokeStyle = rgba(255, 255, 255, 255)
+  ctx.lineWidth = 6
+  ctx.lineCap = SquareCap
+  ctx.beginPath()
+  ctx.moveTo(7, 7)
+  ctx.lineTo(25, 25)
+  ctx.moveTo(25, 7)
+  ctx.lineTo(7, 25)
+  ctx.stroke()
+
+proc connector(): Image =
+  ## Discord's reply line: up from the avatar, then right to the reply.
+  result = newImage(34, 12)
+  let ctx = newContext(result)
+  ctx.strokeStyle = ConnectorC.color
+  ctx.lineWidth = 2
+  ctx.beginPath()
+  ctx.moveTo(1, 12)
+  ctx.lineTo(1, 8)
+  ctx.quadraticCurveTo(1, 2, 7, 2)
+  ctx.lineTo(34, 2)
+  ctx.stroke()
 
 proc arrowDown(): Image =
   result = newImage(10, 20)
@@ -560,25 +632,26 @@ proc round(img: Image, size: int): Image =
   ctx.fillCircle(circle(vec2(size / 2, size / 2), size / 2))
   result.draw(mask, blendMode = MaskBlend)
 
-proc setup*(diceDir = "assets/dice") =
-  ## Builds the atlas, opens the window and seeds the roller.
+proc setup*(diceDir = "assets/dice", emojiDir = "bin/emoji") =
+  ## Builds the atlas, opens the window and seeds the roller. Dice are the
+  ## emoji images the bot uploads, baked here when they are missing.
+  if not dirExists(emojiDir) and dirExists(diceDir):
+    discard bakeEmojis(diceDir, emojiDir)
   let builder = newAtlasBuilder(2048, 4)
-  for f in walkFiles(diceDir / "*.png"):
-    discard builder.addImage("dice/" & f.splitFile.name,
+  for f in walkFiles(emojiDir / "*.png"):
+    discard builder.addImage("emoji/" & f.splitFile.name,
                              readImage(f).resize(DiceSize, DiceSize))
   let avatar = readImage("assets/brand/nimbot-avatar.png")
   discard builder.addImage("brand/nimbot-avatar", avatar.round(40))
   discard builder.addImage("brand/nimbot-avatar-small", avatar.round(28))
-  for name in ["star", "skull"]:
-    discard builder.addImage("icons/" & name,
-      readImage("assets/icons" / name & ".png").resize(14, 14))
   for s in TraySides:
     let f = diceDir / "shape-d" & $s & ".png"
     if fileExists(f):
       discard builder.addImage("shape/d" & $s,
                                readImage(f).resize(ShapeSize, ShapeSize))
+      shapes.incl s
   for (key, colour, patch) in [
-      ("button", Neutral, 8), ("button.hover", Hover, 8),
+      ("button", ButtonBg, 8), ("button.hover", ButtonHover, 8),
       ("button.down", Field, 8), ("button.disabled", Surface, 8),
       ("button.error", Negative, 8), ("frame", Background, 6),
       ("textbox", rgbx(0, 0, 0, 0), 6), ("textbox.disabled", Surface, 6),
@@ -594,13 +667,16 @@ proc setup*(diceDir = "assets/dice") =
     discard builder.addImage("card." & key & ".9patch", card(accent))
   discard builder.addImage("bg.9patch", gradient())
   discard builder.addImage("droparrow", arrowDown())
+  discard builder.addImage("connector", connector())
+  discard builder.addImage("glyph/star", star().resize(13, 13))
+  discard builder.addImage("glyph/cross", cross().resize(13, 13))
   let glyphs = AsciiGlyphs & ExtraGlyphs
-  builder.addFont("assets/fonts/NotoSans-Regular.ttf", "Default", 15, glyphs)
-  builder.addFont("assets/fonts/NotoSans-Bold.ttf", "Bold", 15, glyphs)
-  builder.addFont("assets/fonts/NotoSans-Italic.ttf", "Italic", 15, glyphs)
-  builder.addFont("assets/fonts/NotoSans-Bold.ttf", "Total", 24, glyphs)
-  builder.addFont("assets/fonts/NotoSans-Regular.ttf", "Small", 12, glyphs)
-  builder.addFont("assets/fonts/NotoSans-Bold.ttf", "SmallBold", 12, glyphs)
+  builder.addFont("assets/fonts/NotoSans-Regular.ttf", "Default", 16, glyphs)
+  builder.addFont("assets/fonts/NotoSans-Bold.ttf", "Bold", 16, glyphs)
+  builder.addFont("assets/fonts/NotoSans-Italic.ttf", "Italic", 16, glyphs)
+  builder.addFont("assets/fonts/NotoSans-Bold.ttf", "Total", 26, glyphs)
+  builder.addFont("assets/fonts/NotoSans-Regular.ttf", "Small", 13, glyphs)
+  builder.addFont("assets/fonts/NotoSans-Bold.ttf", "SmallBold", 13, glyphs)
   builder.addFont("assets/fonts/NotoSans-Regular.ttf", "Code", 13, glyphs)
   let atlasPath = getTempDir() / "enby-atlas.png"
   builder.write(atlasPath)
@@ -611,7 +687,7 @@ proc setup*(diceDir = "assets/dice") =
   loadExtensions()
   sk = newSilky(window, atlasPath)
   sk.theme.defaultTextColor = Text
-  useDiceDir(diceDir)
+  useEmojiDir(emojiDir)
   rng = initRng(osSeed())
   window.onFrame = frame
 
