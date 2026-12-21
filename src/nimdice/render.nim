@@ -32,6 +32,8 @@ func state(d: DieRoll): DieState =
   if dfCrit in d.flags or dfNat20 in d.flags: dsPositive
   elif dfMiss in d.flags or dfNat1 in d.flags: dsNegative
   elif dfDropped in d.flags: dsDropped
+  elif dfMax in d.flags: dsPositive
+  elif dfMin in d.flags: dsNegative
   else: dsNeutral
 
 func collectDice(t: Trace, views: var seq[DieView], more: var int,
@@ -94,8 +96,8 @@ func labels(outcomes: set[Outcome]): string =
 
 func accentOf(outcomes: set[Outcome]): Accent =
   ## Crits and misses outrank passes and fails; bad outranks good.
-  if outcomes * {ocMiss, ocNat1} != {}: acMiss
-  elif outcomes * {ocCrit, ocNat20} != {}: acCrit
+  if outcomes * {ocMiss, ocNat1, ocBottom} != {}: acMiss
+  elif outcomes * {ocCrit, ocNat20, ocTop} != {}: acCrit
   elif ocFail in outcomes: acFail
   elif ocPass in outcomes: acPass
   else: acNeutral

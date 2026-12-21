@@ -129,3 +129,19 @@ test "the bar shows crits and misses first, then passes and fails":
   check accent("/nimraw d20 vs 30", @[20]) == acCrit   # nat 20, still short
   check accent("/nimraw d20 vs 5", @[1]) == acMiss     # nat 1
   check accent("/roll d20", @[12]) == acNeutral
+
+test "plain rolls colour extreme dice, and the bar when one die decides":
+  var sc = Scripted(values: @[20])
+  let m = runCommand("/roll d20+5 vs 15", sc)
+  check m.accent == acCrit
+  check "★" notin m.blocks[1].markdown  # colour only, no label
+  check m.blocks[0].dice[0].state == dsPositive
+  var sc2 = Scripted(values: @[6, 1, 3])
+  let pool = runCommand("/roll 3d6", sc2)
+  check pool.accent == acNeutral
+  check pool.blocks[0].dice[0].state == dsPositive
+  check pool.blocks[0].dice[1].state == dsNegative
+  check pool.blocks[0].dice[2].state == dsNeutral
+  var sc3 = Scripted(values: @[1])
+  let low = runCommand("/roll d20", sc3)
+  check low.accent == acMiss and "✖" notin low.blocks[1].markdown
