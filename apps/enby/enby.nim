@@ -1,6 +1,6 @@
 ## enby: a Discord-style playground that runs nimbot's commands locally.
 
-import std/[os, sets, strutils, times, unicode]
+import std/[math, os, sets, strutils, times, unicode]
 import pixie, silky
 import nimdice, nimdice/osseed
 import assets, markdown, suggest, theme, tray
@@ -40,15 +40,30 @@ var
   pending: string  # a "Roll again" line to run after this frame
   follow: int      # frames left to pin the feed to its end
   stamps: seq[string]  # each result's time
+  pick: int          # the highlighted command in the picker
+  closedAt: string   # the input when Esc closed the picker
+  lastInput: string
+  box: string        # the text box: the line, or its argument once framed
+  history: seq[string]  # sent commands, for Up in an empty box
+  back: int          # how far Up has gone back in the history
   rulesOpen: bool
   winW: float32    # window width; sk.size is the current box inside ui:
 
 
+proc commandOf(line: string): string =
+  ## The chosen command, once a known one is followed by a space.
+  let i = line.find(' ')
+  if line.startsWith("/") and i > 0 and profileOf(line[0 ..< i])[0]:
+    result = line[0 ..< i]
+
 proc setInput*(line: string) =
-  ## Replaces the command line; the text box keeps its own copy too.
+  ## Replaces the command line. Once a command is chosen the text box holds
+  ## only its argument, framed as Discord frames an option.
   input = line
+  let cmd = commandOf(line)
+  box = if cmd.len > 0: line[cmd.len + 1 .. ^1] else: line
   for id, state in textBoxStates:
-    if id.endsWith("input"): state.setText(line)
+    if id.endsWith("input"): state.setText(box)
 
 proc post(line: string) =
   feed.add runCommand(line, rng)
@@ -59,6 +74,8 @@ proc post(line: string) =
 proc submit*() =
   if input.strip.len > 0:
     post(input)
+    history.add input
+    back = 0
     setInput("")
 
 func tintFor(s: DieState): ColorRGBX =
@@ -185,7 +202,12 @@ proc drawMessage(i: int, m: Message) =
   group id:
     layout TopToBottom
     itemSpacing 2
-    hug()
+    fillWidth()  # Discord lights the whole row under the mouse
+    hugHeight()
+    verticalPadding 9  # the gap between messages, inside the lit row
+    patch "round4.9patch", 4
+    tint rgbx(0, 0, 0, 0)
+    semanticKind "Message"
     # Discord's reply line: who used which command, above the bot's name.
     group id & " used":
       layout LeftToRight
@@ -263,6 +285,12 @@ proc drawMessage(i: int, m: Message) =
                   button label:
                     if customId.startsWith("roll:"):
                       pending = customId["roll:".len .. ^1]
+    # Discord lights a message under the mouse. A plain rectangle test, after
+    # the children so the height is known: silky gives the hover to the
+    # scrolling feed around it.
+    if sk.mousePos.overlaps(sk.scopeRect()) and
+        sk.mousePos.overlaps(sk.clipRect):
+      tint MessageHover
 
 proc optionBar(): bool =
   ## A known command and a space: Discord names the option being typed.
@@ -306,7 +334,8 @@ proc drawPicker(options: seq[Suggestion]) =
         fillWidth()
         height RowH - 2
         patch "round6.9patch", 6
-        tint (if k == 0: RowHi else: PickerBg)
+        tint (if k == pick: RowHi else: PickerBg)
+        onHover: tint RowHi
         semanticKind "Button"
         semanticText s.title
         onClick: setInput(s.insert)
@@ -325,7 +354,7 @@ proc drawPicker(options: seq[Suggestion]) =
             text "pick title " & $k:
               font "Bold"
               characters s.title
-            if commands and k == 0:
+            if commands and k == pick:
               group "pick chip " & $k:  # the option Discord shows on the pick
                 horizontalPadding 6
                 verticalPadding 1
@@ -342,7 +371,7 @@ proc drawPicker(options: seq[Suggestion]) =
               characters s.desc
         if commands:
           # Push "nimbot" to the right edge; fill would take its space too.
-          let chip = if k == 0: sk.getTextSize("Small", DiceOption).x + 18
+          let chip = if k == pick: sk.getTextSize("Small", DiceOption).x + 18
                      else: 0'f32
           let used = 28 + max(sk.getTextSize("Bold", s.title).x + chip,
                               sk.getTextSize("Small", s.desc).x) +
@@ -366,6 +395,7 @@ template pill(id, label: string, on: bool, arrow: bool, action: untyped) =
     size sk.getTextSize("Default", label).x + 24 + (if arrow: 14 else: 0), 30
     patch "round12.9patch", 12
     tint (if on: PillOn else: Field)
+    onHover: tint (if on: PillOn else: FieldHover)
     semanticKind "Button"
     semanticText label
     onClick: action
@@ -398,6 +428,7 @@ proc drawTrayDice() =
         size TileH, TileH
         patch "round6.9patch", 6
         tint Field
+        onHover: tint FieldHover
         semanticKind "Button"
         semanticText label
         onClick: setInput(addDie(input, s))
@@ -418,10 +449,12 @@ proc drawTrayRules() =
     itemSpacing 8
     hug()
     let words = strutils.splitWhitespace(input)
-    for w in TrayWords:
-      pill("word " & w, w, w in words, false):
-        setInput(toggleWord(input, w))
-    divider "tray split rules"
+    # /roll knows no Nimble words, so the tray does not offer them there.
+    if profileOf(input.strip.split(' ')[0])[1] != prNone:
+      for w in TrayWords:
+        pill("word " & w, w, w in words, false):
+          setInput(toggleWord(input, w))
+      divider "tray split rules"
     if rulesOpen:
       for (name, label) in Profiles:
         pill("rules " & label, label, label == currentRules(), false):
@@ -456,7 +489,20 @@ proc frame*() =
   sk.beginUi(window, window.size)
   sk.clearScreen(Background)
   let enter = window.buttonPressed[KeyEnter]
-  let matches = suggest(input)
+  # Up in an empty box brings back earlier commands, as Discord's does.
+  if back > 0 and input != history[^back]: back = 0
+  var recalled = false
+  if input == "" or back > 0:
+    if window.buttonPressed[KeyUp] and back < history.len:
+      inc back
+      recalled = true
+    elif window.buttonPressed[KeyDown] and back > 0:
+      dec back
+      recalled = true
+    if recalled: setInput(if back > 0: history[^back] else: "")
+  if input != lastInput:
+    (pick, lastInput) = (0, input)
+  let matches = if input == closedAt: @[] else: suggest(input)
   winW = sk.size.x
   let narrow = winW < NarrowW
   let trayH = (if narrow: 2 * TileH + 10 else: TileH) + 16
@@ -465,6 +511,19 @@ proc frame*() =
   let room = sk.size.y - Pad - HeaderH - InputH - trayH - 3 * Gap - Pad -
              MinFeedH - PickerChrome - Gap
   let options = matches[0 ..< clamp(int(room / RowH), 0, matches.len)]
+  # The picker answers the keyboard as Discord's does.
+  var picked = false
+  if options.len > 0 and not recalled:
+    let n = options.len
+    if window.buttonPressed[KeyDown]: pick = (pick + 1) mod n
+    if window.buttonPressed[KeyUp]: pick = (pick + n - 1) mod n
+    pick = min(pick, n - 1)
+    if enter or window.buttonPressed[KeyTab]:
+      setInput(options[pick].insert)
+      lastInput = input
+      picked = true
+    elif window.buttonPressed[KeyEscape]:
+      closedAt = input
   let pickerH =
     if options.len > 0: options.len.float32 * RowH + PickerChrome + Gap
     elif optionBar(): PickerChrome + Gap
@@ -503,8 +562,9 @@ proc frame*() =
           tint DividerC
       group "feed":
         layout TopToBottom
-        itemSpacing 18
-        verticalPadding 8
+        # No item spacing: silky adds it to the content's width too, which
+        # makes full-width messages overflow sideways. Messages pad instead.
+        itemSpacing 0
         fillWidth()
         height feedH
         scrollable()
@@ -514,7 +574,11 @@ proc frame*() =
         layout LeftToRight
         itemSpacing 10
         horizontalPadding 14
-        verticalPadding 10
+        # silky's box is a line plus padding, and rounding can leave the line
+        # a hair taller than the box, which shows a scrollbar; round it up.
+        let pad = sk.theme.padding.float32
+        let boxH = ceil(sk.atlas.fonts["Default"].lineHeight) + pad * 2
+        verticalPadding (InputH - boxH) / 2
         fillWidth()
         height InputH
         patch "round8.9patch", 8
@@ -524,9 +588,50 @@ proc frame*() =
           tint Muted
           verticalPadding -6
           characters "+"
-        textInput "input", input
+        let cmd = commandOf(input)
+        let wasEmpty = box.len == 0
+        if cmd.len > 0:
+          group "input command":
+            size sk.getTextSize("Default", cmd).x, boxH
+            verticalPadding pad  # level with the text in the box
+            text "input command text":
+              characters cmd
+          let nameW = sk.getTextSize("Default", DiceOption).x + 16
+          # Discord's frame grows with the argument; the slack keeps the
+          # character typed this frame inside it.
+          let boxW = min(sk.getTextSize("Default", box).x + pad * 2 + 24,
+                         sk.size.x - nameW - pad * 3)
+          group "input option":
+            layout LeftToRight
+            size nameW + boxW, boxH
+            patch "option.9patch", 6
+            semanticKind "Option"
+            semanticText DiceOption
+            group "input option name":
+              size nameW, boxH
+              horizontalPadding 8
+              verticalPadding pad
+              patch "optionname.9patch", 6
+              tint ChipBg
+              text "input option name text":
+                tint Muted
+                characters DiceOption
+            sk.textBox(window, "input", box, boxW, boxH,
+                       wrapWords = false, singleLine = true)
+          input = cmd & " " & box
+          if wasEmpty and box.len == 0 and window.buttonPressed[KeyBackspace]:
+            setInput(cmd)  # Backspace on an empty argument drops the frame
+        else:
+          sk.textBox(window, "input", box, sk.size.x - pad * 3, boxH,
+                     wrapWords = false, singleLine = true)
+          input = box
+          if commandOf(input).len > 0: setInput(input)  # frame it
+        if recalled:
+          let state = textBoxStates["input"]
+          state.cursor = state.runes.len  # at the end, as Discord puts it
+          state.selector = state.cursor
       drawTray(narrow)
-  if enter: submit()
+  if enter and not picked: submit()
   if pending.len > 0:
     post(pending)
     pending = ""
@@ -549,6 +654,42 @@ proc rounded(radius: int, colour = rgbx(255, 255, 255, 255),
   let ctx = newContext(result)
   ctx.fillStyle = colour.color
   ctx.fillRoundedRect(rect(0, 0, side.float32, side.float32), radius.float32)
+
+proc sharpenText*(builder: AtlasBuilder) =
+  ## Light text blended onto a dark background in sRGB looks thin and soft,
+  ## as the edge pixels come out darker than their coverage. A coverage
+  ## gamma, as Chromium applies to text, firms the edges up.
+  const Gamma = 1.45
+  var curve: array[256, uint8]
+  for i in 0 .. 255: curve[i] = uint8(round(pow(i / 255, 1 / Gamma) * 255))
+  for font in builder.atlas.fonts.values:
+    for variants in font.entries.values:
+      for e in variants:
+        for y in e.y ..< e.y + int(ceil(e.boundsHeight * font.pixelScale)):
+          for x in e.x ..< e.x + int(ceil(e.boundsWidth * font.pixelScale)):
+            let c = builder.atlasImage[x, y]  # white, premultiplied
+            builder.atlasImage[x, y] =
+              rgbx(curve[c.r], curve[c.g], curve[c.b], curve[c.a])
+
+proc outline(radius: int, border, fill: ColorRGBX): Image =
+  ## A rounded box with a 1 px border, for Discord's option frame.
+  let side = radius * 2 + 2
+  result = newImage(side, side)
+  let ctx = newContext(result)
+  ctx.fillStyle = border.color
+  ctx.fillRoundedRect(rect(0, 0, side.float32, side.float32), radius.float32)
+  ctx.fillStyle = fill.color
+  ctx.fillRoundedRect(rect(1, 1, side.float32 - 2, side.float32 - 2),
+                      radius.float32 - 1)
+
+proc leftRounded(radius: int): Image =
+  ## White, rounded on the left only: the option name inside its frame.
+  let side = radius * 2 + 2
+  result = newImage(side, side)
+  let ctx = newContext(result)
+  ctx.fillStyle = rgba(255, 255, 255, 255)
+  ctx.fillRoundedRect(rect(1, 1, side.float32 - 1, side.float32 - 2),
+                      radius.float32 - 1, 0, 0, radius.float32 - 1)
 
 proc card(accent: ColorRGBX): Image =
   ## The result card: a coloured strip on the left, like Discord's embeds.
@@ -657,6 +798,8 @@ proc setup*() =
   discard builder.addImage("bg.9patch", gradient())
   discard builder.addImage("droparrow", arrowDown())
   discard builder.addImage("connector", connector())
+  discard builder.addImage("option.9patch", outline(6, Neutral, Field))
+  discard builder.addImage("optionname.9patch", leftRounded(6))
   discard builder.addImage("glyph/star", star().resize(13, 13))
   discard builder.addImage("glyph/cross", cross().resize(13, 13))
   let glyphs = AsciiGlyphs & ExtraGlyphs
@@ -668,6 +811,7 @@ proc setup*() =
   builder.addFont(regular, "Small", 13, glyphs)
   builder.addFont(bold, "SmallBold", 13, glyphs)
   builder.addFont(regular, "Code", 13, glyphs)
+  sharpenText(builder)
   let atlasPath = getTempDir() / "enby-atlas.png"
   builder.write(atlasPath)
   window = newWindow("enby", ivec2(1000, 640))
