@@ -38,6 +38,12 @@ task enby, "Build bin/enby, a standalone app, and run it":
   exec "nim c " & flags & " -o:bin/enby apps/enby/enby.nim"
   exec (when defined(windows): "bin\\enby" else: "bin/enby")
 
+task guide, "Build the user guide's page into bin/guide":  # needs happyx
+  bakeIfMissing()
+  exec "nim r --hints:off --path:src apps/guide/site.nim"
+  exec "nim js -d:danger --hints:off --warnings:off --path:src " &
+    "-o:bin/guide/roller.js apps/guide/roller.nim"
+
 task bot, "Build the bot's WebAssembly for the Worker":
   # danger goes on the command line: set in wasm.nims it is read too late
   exec "nim c -d:danger --hints:off --nimcache:nimcache/bot " &
