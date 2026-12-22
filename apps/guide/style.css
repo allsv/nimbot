@@ -99,12 +99,15 @@ a { color: var(--link); text-underline-offset: 0.2em; text-decoration-thickness:
 a:hover { text-decoration-thickness: 2px; }
 
 code, pre { font-family: var(--code); font-size: 0.875em; }
+main > pre { font-size: 0.8125rem; }
 code {
   padding: 0.15em 0.4em;
   border-radius: 4px;
   background: var(--field);
   color: var(--bright);
   overflow-wrap: anywhere;
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
 }
 h3 code { font-weight: 400; }
 pre {
