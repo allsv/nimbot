@@ -4,33 +4,81 @@ import std/[algorithm, base64, json, os, sequtils, strutils, tables]
 import pixie
 import nimdice/[faces, message]
 import ../apps/nimbot/emojis
-import ../apps/enby/theme
 
 const
-  # Each has 3:1 contrast on Discord's dark and light themes; outcomes use
-  # enby's palette, and dropped dice are also cut through.
+  # Bright on Discord's dark themes, where nearly everyone reads them.
   StateColours*: array[DieState, ColorRGBX] = [
-    rgbx(0x90, 0x92, 0x94, 255),  # neutral
-    Positive,
-    Negative,
-    rgbx(0x7C, 0x7E, 0x80, 255)]  # dropped
+    rgbx(0xF5, 0xF6, 0xF8, 255),  # neutral
+    rgbx(0xC9, 0x8F, 0xF2, 255),  # crit: enby's lilac, lighter
+    rgbx(0xFF, 0x5C, 0x5E, 255),  # miss: enby's red, lighter
+    rgbx(0x5E, 0x60, 0x68, 255)]  # dropped
+  # The dark theme's background: the edge shows only on the light theme.
+  DieEdge* = rgbx(0x1A, 0x1A, 0x1E, 255)
   Size = 128
+  EdgeWidth = 5
   MaxBytes = 256 * 1024  # Discord's emoji size limit
   CutHalfWidth = 3
   SumsFile* = "tools/emojisums.txt"  ## each uploaded image's fingerprint
 
+type Mask = array[Size * Size, uint8]
+
+func flood(m: Mask, start: int, inside: proc(a: uint8): bool {.noSideEffect.}):
+    seq[bool] =
+  ## The pixels joined to `start` for which `inside` holds.
+  result = newSeq[bool](m.len)
+  var todo = @[start]
+  while todo.len > 0:
+    let i = todo.pop
+    if result[i] or not inside(m[i]): continue
+    result[i] = true
+    let x = i mod Size
+    if x > 0: todo.add i - 1
+    if x < Size - 1: todo.add i + 1
+    if i >= Size: todo.add i - Size
+    if i < m.len - Size: todo.add i + Size
+
+func grown(m: Mask): Mask =
+  ## `m` with a round edge of `EdgeWidth` added.
+  for y in 0 ..< Size:
+    for x in 0 ..< Size:
+      for dy in max(-EdgeWidth, -y) .. min(EdgeWidth, Size - 1 - y):
+        for dx in max(-EdgeWidth, -x) .. min(EdgeWidth, Size - 1 - x):
+          if dx * dx + dy * dy <= EdgeWidth * EdgeWidth + EdgeWidth div 2:
+            let near = m[(y + dy) * Size + x + dx]
+            if near > result[y * Size + x]: result[y * Size + x] = near
+
+func mixed(over, under: ColorRGBX, a: uint8): ColorRGBX =
+  ## `a` of `over` on top of `under`; both premultiplied.
+  let (a, b) = (a.uint32, 255 - a.uint32)
+  rgbx(uint8((over.r.uint32 * a + under.r.uint32 * b) div 255),
+       uint8((over.g.uint32 * a + under.g.uint32 * b) div 255),
+       uint8((over.b.uint32 * a + under.b.uint32 * b) div 255),
+       uint8((over.a.uint32 * a + under.a.uint32 * b) div 255))
+
 proc emojiImage*(face: Image, s: DieState): Image =
-  ## The white face recoloured for `s`, `Size` pixels square.
+  ## The white line-drawn face as an emoji, `Size` pixels square. Kept dice
+  ## are solid, the number and an edge dark; dropped dice stay line-drawn,
+  ## dim and cut through.
+  const Clear = rgbx(0, 0, 0, 0)
   result = face.resize(Size, Size)
-  let c = StateColours[s]
-  for p in result.data.mitems:
-    let a = p.a.uint32
-    p = rgbx(uint8(c.r.uint32 * a div 255), uint8(c.g.uint32 * a div 255),
-             uint8(c.b.uint32 * a div 255), p.a)
+  var lines: Mask
+  for i, p in result.data: lines[i] = p.a
   if s == dsDropped:
-    for y in 0 ..< Size:
-      for x in max(0, y - CutHalfWidth) .. min(Size - 1, y + CutHalfWidth):
-        result[x, y] = rgbx(0, 0, 0, 0)
+    for i, a in lines:
+      result.data[i] = mixed(StateColours[s], Clear,
+        if abs(i mod Size - i div Size) <= CutHalfWidth: 0'u8 else: a)
+    return
+  let outside = flood(lines, 0, func(a: uint8): bool = a < 128)
+  let frame = flood(lines, outside.find(false),
+                    func(a: uint8): bool = a > 0)
+  var die, number: Mask
+  for i, a in lines:
+    die[i] = if outside[i]: a else: 255
+    if not outside[i] and not frame[i]: number[i] = a
+  let edge = grown(die)
+  for i in 0 ..< lines.len:
+    let base = mixed(DieEdge, Clear, edge[i])
+    result.data[i] = mixed(StateColours[s], base, die[i] - number[i])
 
 func fnv1a*(s: string): string =
   ## A stable 64-bit FNV-1a fingerprint in hex, to tell a changed image.
