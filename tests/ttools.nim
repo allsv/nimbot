@@ -1,6 +1,7 @@
 import std/[base64, json, strutils, tables, unittest]
 import nimdice
-import ../tools/[emoji, register]
+import pixie
+import ../tools/[emoji, icon, register]
 
 test "every command is registered with one required dice option":
   let cmds = parseJson(commandsPayload())
@@ -54,3 +55,10 @@ test "registering for everyone clears a test server's own copies":
   check registerRoutes("1", "9") ==
     @[("/applications/1/commands", commandsPayload()),
       ("/applications/1/guilds/9/commands", "[]")]
+
+test "the exe icon holds every size as png":
+  let ico = icoFile(newImage(64, 64), [16, 32, 48, 256])
+  check ico[0 ..< 6] == "\0\0\1\0\4\0"  # reserved, type icon, 4 images
+  check ico[6] == '\16'          # first entry: 16 x 16
+  check ico[6 + 16 * 3] == '\0'  # 256 is written as 0
+  check ico.count("\x89PNG") == 4
