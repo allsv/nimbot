@@ -11,6 +11,7 @@ on:
       - docs/user-guide.md
       - apps/guide/**
       - apps/enby/markdown.nim
+      - apps/nimbot/emojis.nim
       - src/**
       - tools/*.nim
       - assets/**
@@ -52,19 +53,23 @@ jobs:
           retry nimble install -y --useSystemNim "pixie@>= 6.1.0"
           retry nimble install -y --useSystemNim "harfnim@>= 0.4.0"
           retry nimble install -y --useSystemNim "happyx@4.7.4"
+      # the engine again, as the page runs it
+      - run: |
+          nim js -r -d:danger --hints:off --path:src tests/trng.nim
+          nim js -r -d:danger --hints:off --path:src tests/teval.nim
       # `nimble guide`, without nimble fetching enby's packages for it
       - run: |
           nim r -d:release --hints:off --path:src tools/emoji.nim bake
           nim r --hints:off --path:src apps/guide/site.nim
           nim js -d:danger --hints:off --warnings:off --path:src \
             -o:bin/guide/roller.js apps/guide/roller.nim
-      - if: github.event_name != 'pull_request'
+      - if: github.ref == 'refs/heads/main'
         uses: actions/upload-pages-artifact@v3
         with:
           path: bin/guide
 
   publish:
-    if: github.event_name != 'pull_request'
+    if: github.ref == 'refs/heads/main'
     needs: build
     runs-on: ubuntu-latest
     permissions:
