@@ -83,6 +83,10 @@ test "the examples in the tables can be rolled":
   # buttons stay off until the script that answers them has loaded
   check page.count("<button ") == page.count("disabled data-dice")
 
+test "a comma never starts a line on its own":
+  check "</button>,</span> <span" in page  # d3, d5
+  check "</button>," notin page.replace("</button>,</span>")
+
 test "a spelling on its own is not a roll":
   for code in ["k", "eN", "vs N", "[text]", "/nroll", "any size"]:
     checkpoint code

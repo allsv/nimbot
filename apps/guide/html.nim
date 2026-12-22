@@ -30,11 +30,15 @@ func inline(s: string, rollable = false): string =
       let text = s[i + 1 ..< stop]
       let code = "<code>" & text.escaped & "</code>"
       let dice = if rollable: exampleRoll(text).dice else: ""
-      result.add(
-        if dice == "": code
-        else: "<button type=\"button\" disabled data-dice=\"" &
-              dice.escaped & "\">" & code & "</button>")
       i = stop + 1
+      if dice == "": result.add code
+      else:
+        # A line may break after any button, so a comma is tied to its own.
+        let comma = if s.continuesWith(",", i): "," else: ""
+        i += comma.len
+        result.add "<span class=\"roll\"><button type=\"button\" disabled " &
+          "data-dice=\"" & dice.escaped & "\">" & code & "</button>" &
+          comma & "</span>"
     elif s.continuesWith("**", i):
       let stop = s.find("**", i + 2)
       if stop < 0: unknown(s)

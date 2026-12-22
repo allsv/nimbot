@@ -152,7 +152,11 @@ th, td {
 th { color: var(--muted); font-size: 0.875rem; }
 th:last-child, td:last-child { padding-right: 0; }
 
+td code { overflow-wrap: break-word; }
+
 /* A roll in a table; plain code until the script switches it on. */
+.roll { white-space: nowrap; }
+.roll button { white-space: normal; }
 td button { padding: 0; border: 0; background: none; color: inherit; font: inherit; }
 td button:enabled { cursor: pointer; }
 td button:enabled code {
