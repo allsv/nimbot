@@ -90,6 +90,24 @@ test "each table of rolls gets a roller on its first example":
     """data-command="roll" data-dice="d20+5 vs 15"""",
     """data-command="nimroll" data-dice="2d6 adv""""]
 
+test "a section's roller closes it, and answers the examples in its text":
+  let html = guideHtml("## A\nTry `2d6`.\n\n|x|\n|---|\n|`d6`|\n\nOr `d8`.\n## B\n`d4`\n")
+  let sections = html.between("<section>", "</section>")
+  check sections.len == 2
+  check sections[0].strip.endsWith(
+    """<div class="roller" data-command="roll" data-dice="d6"></div>""")
+  check sections[0].between("data-dice=\"", "\"") == @["2d6", "d6", "d8", "d6"]
+  check "<button" notin sections[1]  # nothing there could answer it
+  for text in ["(d8+2)*2", "2d6adv + d4", "2d6 adv2 dis", "2d6+2d4 adv"]:
+    checkpoint text
+    check "data-dice=\"" & text & "\"" in page
+
+test "an example says when it needs a Nimble command":
+  check exampleRoll("2d6adv + d4") == ("nimroll", "2d6adv + d4")
+  check exampleRoll("2d6 + d4") == ("roll", "2d6 + d4")
+  check """data-dice="2d6 vic" data-command="nimroll"""" in page
+  check """data-dice="4d6dl">""" in page
+
 test "the examples in the tables can be rolled":
   let examples = page.between("data-dice=\"", "\"")
   for e in ["d100", "dF", "d88", "d34", "4d6k3", "d10e9", "6d10s8f1",

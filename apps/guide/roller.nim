@@ -19,8 +19,8 @@ proc show(host, child: Node) {.importjs: "#.replaceChildren(#)".}
 proc swapFor(old, fresh: Node) {.importjs: "#.replaceWith(#)".}
 proc first(host: Node, query: cstring): Element {.
   importjs: "#.querySelector(#)".}
-proc examples(host: Node): seq[Element] {.
-  importjs: "Array.from(#.previousElementSibling.querySelectorAll('button'))".}
+proc examples(section: Node): seq[Element] {.
+  importjs: "Array.from(#.querySelectorAll('button[data-dice]'))".}
 proc whenDrawn(card: Node, then: proc()) {.importjs: """
   Promise.race([
     Promise.allSettled(Array.from(#.querySelectorAll('img'), i => i.decode())),
@@ -28,8 +28,20 @@ proc whenDrawn(card: Node, then: proc()) {.importjs: """
   ## Waits for the dice images, but never long.
 proc keepInView(host: Node) {.
   importjs: "#.scrollIntoView({block: 'nearest'})".}
+proc top(host: Node): float {.importjs: "#.getBoundingClientRect().top".}
+proc slideFrom(host: Node, distance: float) {.
+  importjs: "#.style.setProperty('--from', # + 'px')".}
+proc fitsBeside(host: Node): bool {.
+  importjs: "(#.offsetHeight < innerHeight * 0.45)".}
+proc toggle(host: Node, class: cstring, on: bool) {.
+  importjs: "#.classList.toggle(#, #)".}
+proc reserve(section, host: Node) {.
+  importjs: "#.style.setProperty('--tray', #.offsetHeight + 'px')".}
+  ## Tells the section how much of the screen's foot its roller covers.
 
-var rng = initRng(seed())
+var
+  rng = initRng(seed())
+  tumble = initRng(seed())  # how the dice fall; it never touches a result
 
 func symbols(text: string): string =
   ## ✖ and ★ as text: some phones draw them as emojis otherwise.
@@ -46,14 +58,17 @@ proc card(m: Message): TagRef =
         if blk.dice.len > 0:
           tDiv(class = "faces"):
             for i, d in blk.dice:
-              if d.face == "":
-                tSpan(class = "chip " & States[d.state],
-                      style = "--i:" & $i):
-                  {d.text}
-              else:
-                tImg(src = "dice/" & emojiName(d.face, d.state) & ".png",
-                     alt = d.text, class = States[d.state], width = "44", height = "44",
-                     style = "--i:" & $i)
+              tSpan(class = "die " & States[d.state], style = "--i:" & $min(i, 5) &
+                    ";--turn:" & $(tumble.roll(90) - 45) & "deg"):
+                if d.face == "":
+                  tSpan(class = "chip"):
+                    {d.text}
+                else:
+                  tImg(src = "dice/" & emojiName(d.face, d.state) & ".png",
+                       alt = d.text, width = "44", height = "44")
+                  if d.state == dsDropped:  # it lands whole, then is cut
+                    tImg(src = "dice/" & emojiName(d.face, dsNeutral) & ".png",
+                         alt = "", width = "44", height = "44", class = "whole")
             if blk.more > 0:
               tSpan(class = "small"):
                 {"+" & $blk.more & " more"}
@@ -77,34 +92,36 @@ proc card(m: Message): TagRef =
 
 proc form(command, dice: string): TagRef =
   buildHtml:
-    tForm:
-      tFieldset:
-        tLegend(class = "hidden"):
-          "Command"
-        for name in Names:
-          tLabel:
-            tInput("type" = "radio", name = "command", value = name,
-                   checked = $(name == command))
-            tSpan:
-              {"/" & name}
-      tLabel(class = "dice"):
-        tSpan:
-          {DiceOption}
-        tInput(name = "dice", value = dice, autocomplete = "off",
-               autocapitalize = "off", autocorrect = "off",
-               enterkeyhint = "go")
-      tButton("type" = "submit"):
-        "Roll"
-    tDiv(class = "result")
+    tDiv(class = "tray"):
+      tForm:
+        tFieldset:
+          tLegend(class = "hidden"):
+            "Command"
+          for name in Names:
+            tLabel:
+              tInput("type" = "radio", name = "command", value = name,
+                     checked = $(name == command))
+              tSpan:
+                {"/" & name}
+        tLabel(class = "dice"):
+          tSpan:
+            {DiceOption}
+          tInput(name = "dice", value = dice, autocomplete = "off",
+                 autocapitalize = "off", autocorrect = "off",
+                 enterkeyhint = "go")
+        tButton("type" = "submit"):
+          "Roll"
+      tDiv(class = "result")
 
 proc chipFor(img: Element): Element =
   ## The die as a number, when its image cannot load.
   result = document.createElement("span")
-  result.class = "chip " & $img.class
+  result.class = if img.class == "whole": "" else: "chip"
   result.textContent = img.getAttribute("alt")
 
 proc mount(host: Element) =
-  ## Fills one roller and switches on the examples in the table above it.
+  ## Fills one roller and switches on the examples in its section.
+  let section = host.parentNode
   host.appendChild form($host.getAttribute("data-command"),
                         $host.getAttribute("data-dice"))
   let box = host.first("[name=dice]")
@@ -113,31 +130,58 @@ proc mount(host: Element) =
   let output = host.first(".result")
   var latest = 0
 
-  proc roll(byReader = true) =
-    let line = "/" & $host.first("[name=command]:checked").value & " " &
-               $box.value
-    let next = card(runCommand(line, rng))
+  proc command(): cstring = host.first("[name=command]:checked").value
+
+  proc markExample() =
+    ## Shows which example is in the box.
+    for button in section.examples:
+      if button.getAttribute("data-dice") == box.value:
+        button.setAttribute("aria-current", "true")
+      else: button.removeAttribute("aria-current")
+
+  proc roll(example: Element = nil, byReader = true) =
+    let next = card(runCommand("/" & $command() & " " & $box.value, rng))
     for img in next.querySelectorAll("img"):
       img.addEventListener("error", proc(e: Event) =
         e.target.Element.swapFor chipFor(e.target.Element))
+    markExample()
     inc latest
     let mine = latest
     next.whenDrawn(proc() =
       if mine != latest: return  # a newer roll is on its way
+      let before = host.top
       output.show next
-      if byReader: host.keepInView()
+      if byReader:
+        # The roller comes to the example, so the page can stay where it is;
+        # a result too tall to leave room for the table stays below it.
+        let beside = host.fitsBeside
+        if example != nil or not beside: host.toggle("docked", beside)
+        let risen = before - host.top
+        host.slideFrom risen
+        host.toggle("arriving", risen > 1)
+        section.reserve host
+        (if example != nil and beside: example else: host).keepInView()
       # Read aloud from the reader's own first roll on, not at page load.
       output.setAttribute("role", "status"))
 
   host.first("form").addEventListener("submit", proc(e: Event) =
     e.preventDefault()
     roll())
-  for button in host.examples:
+  host.first("fieldset").addEventListener("change", proc(e: Event) = roll())
+  box.addEventListener("input", proc(e: Event) = markExample())
+  for button in section.examples:
     button.disabled = false
     button.addEventListener("click", proc(e: Event) =
       # not `button`: every handler made in this loop shares it
-      box.value = e.currentTarget.Element.getAttribute("data-dice")
-      roll())
+      let example = e.currentTarget.Element
+      box.value = example.getAttribute("data-dice")
+      if example.hasAttribute("data-command") and command() == "roll":
+        host.first("[value=nimroll]").checked = true
+      roll(example))
   roll(byReader = false)
 
 for host in document.querySelectorAll(".roller"): mount(host)
+
+let contents = document.querySelector("nav details")
+for link in contents.querySelectorAll("a"):
+  link.addEventListener("click", proc(e: Event) = contents.removeAttribute("open"))
