@@ -1,10 +1,15 @@
 ## The user guide's markdown as HTML. It covers only what the guide uses:
 ## anything else raises, so a guide edit can never lose text on the page.
 
-import std/[sequtils, strutils, unicode]
+import std/[sequtils, strutils]
 import nimdice
+import ../enby/markdown
+import ../nimbot/emojis
 
-const PhoneChars = 38  # a code line that fits a 360 px screen
+const
+  # What the stylesheet calls the parts of a message.
+  Accents*: array[Accent, string] = ["", "crit", "miss", "pass", "fail"]
+  Lines*: array[LineStyle, string] = ["", "total", "small", ""]
 
 func unknown(line: string) {.noreturn.} =
   raise newException(ValueError, "the guide page cannot draw: " & line)
@@ -94,6 +99,53 @@ func table(rows: seq[string], rollable: bool): string =
     result.add "</tr>\n"
   result.add "</tbody></table></div>\n"
 
+func sample(shown: seq[string]): Message =
+  ## The bot's own message for a result typed in the guide, found by rolling
+  ## until one reads the same.
+  let roll = parseRoll(shown[^1].split(" · ")[0], prHomebrew)
+  if not roll.ok: unknown(shown[^1])
+  for seed in 1'u64 .. 50_000'u64:
+    var rng = initRng(seed)
+    let rolled = evaluate(roll.val, rng)
+    if not rolled.ok or shown[0] != "Total " & $rolled.val[0].total: continue
+    result = renderRoll("nimroll", roll.val, rolled.val)
+    if parseBlock(result.blocks[1].markdown)
+        .mapIt(it[1].mapIt(it.text).join) == shown: return
+  unknown("no roll gives " & shown.join(", "))
+
+func explained(rows: openArray[string]): string =
+  ## A result as the guide types it, `part  note` on every line, drawn as the
+  ## bot's message with the notes beside it.
+  let typed = rows.mapIt(it.split("  ")[0])
+  if typed.len < 3 or typed[^1] != "[Roll again]": unknown(rows[0])
+  let message = sample(typed[1 .. ^2])
+  var parts = @["<dt class=\"faces\">" & message.blocks[0].dice.mapIt(
+    "<img src=\"dice/" & emojiName(it.face, it.state) & ".png\" alt=\"" &
+    it.text & "\" width=\"44\" height=\"44\">").join & "</dt>"]
+  for (style, spans) in parseBlock(message.blocks[1].markdown):
+    var text = ""
+    for s in spans:
+      let tag = if s.strike: "s" elif s.bold: "b" else: ""
+      text.add (if tag == "": s.text.escaped
+                else: "<" & tag & ">" & s.text.escaped & "</" & tag & ">")
+    parts.add "<dt class=\"" & Lines[style] & "\"><span>" & text & "</span></dt>"
+  parts.add "<dt><span class=\"again\">Roll again</span></dt>"
+  result = "<dl class=\"card explained " & Accents[message.accent] & "\">\n"
+  for i, part in parts:
+    result.add "<div>" & part & "<dd>" &
+      rows[i][typed[i].len .. ^1].strip.escaped & "</dd></div>\n"
+  result.add "</dl>\n"
+
+func codeBlock(rows: openArray[string]): string =
+  ## Code; or, for what nimbot answers, the message it sends.
+  if rows.len > 0 and rows[0].startsWith("[dice]"): return explained(rows)
+  let error = rows.len > 2 and rows[^2].strip == "^"
+  let code = if error: rows[0 .. ^2] else: rows[0 .. ^1]
+  result = "<pre><code>" & code.join("\n").escaped & "</code></pre>\n"
+  if error:
+    result = "<div class=\"card miss\">" & result & "<p>" & rows[^1].escaped &
+      "</p></div>\n"
+
 func headings(md: string): seq[tuple[level: int, id, text: string]] =
   ## Ids as GitHub makes them, so links work in both places.
   var fenced = false
@@ -173,9 +225,7 @@ func guideHtml*(md: string): string =
       i = start
       while i < lines.len and lines[i].strip != "```": inc i
       if i == lines.len: unknown(line)
-      let wide = lines[start ..< i].anyIt(it.runeLen > PhoneChars)
-      result.add (if wide: "<pre class=\"wide\" tabindex=\"0\">" else: "<pre>") &
-        "<code>" & lines[start ..< i].join("\n").escaped & "</code></pre>\n"
+      result.add codeBlock(lines[start ..< i])
       inc i
     elif line[0] == '#':
       let (level, id, text) = heads[head]

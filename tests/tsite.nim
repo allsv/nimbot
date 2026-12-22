@@ -1,6 +1,7 @@
 ## The guide page: the guide's own words, and rolls the reader can run.
 
 import std/[sequtils, strutils, unittest]
+import nimdice
 import ../apps/guide/html
 
 let
@@ -35,6 +36,8 @@ proc plainMarkdown(md: string): string =
         text = text[0 ..< open] & text[open + 1 ..< at] &
                text[text.find(')', at) + 1 .. ^1]
       text = text.multiReplace(("**", ""), ("`", ""))
+    # In a result the dice are images and the button has no brackets.
+    else: text = text.multiReplace(("[dice]", ""), ("[Roll again]", "Roll again"))
     result.add text.filterIt(it notin Whitespace).join
 
 proc between(s, a, b: string): seq[string] =
@@ -53,11 +56,30 @@ test "words keep their spaces, and code blocks their layout":
   check "use them in any server/DMs/group chats." in page
   check "<strong>Checks:</strong> a d20 is" in page
   check "Rounds down on division." in page
-  check "2d\n  ^\nexpected a number of sides after 'd'" in page
+  check guideHtml("```\na  b\n  c\n```\n") ==
+    "<pre><code>a  b\n  c</code></pre>\n"
 
-test "only a code block too long for a phone is set to scroll":
-  check page.count("<pre class=\"wide\" tabindex=\"0\">") == 1
-  check "<pre><code>2d\n" in page
+test "the guide's sample result is one the bot can send, drawn as its message":
+  let card = page.between("""<dl class="card explained crit">""", "</dl>")
+  check card.len == 1
+  check card[0].between("src=\"dice/", ".png\" alt=") ==
+    @["d6_6_crit", "d6_4", "d6_2_drop", "d6_4", "d6_4"]
+  check card[0].between(" alt=\"", "\"") == @["6", "4", "2", "4", "4"]
+  check "<span>2d6 adv vic · [<b>6</b>, 4, <s>2</s>, 4, 4]</span>" in card[0]
+  check """<dt class="total"><span>Total 18</span></dt><dd>result of the roll</dd>""" in card[0]
+  check """<span class="again">Roll again</span></dt><dd></dd>""" in card[0]
+  # advantage always drops a die, so this one cannot be rolled
+  expect ValueError:
+    discard guideHtml("```\n[dice]\nTotal 18\n★ CRIT\n" &
+      "2d6 adv vic · [6, 4, 2, 6]\n[Roll again]\n```\n")
+
+test "the guide's error is the bot's own, drawn as its message":
+  var rng = initRng(1)
+  let said = runCommand("/roll 2d", rng).blocks[0].markdown.splitLines
+  check said[1 .. 2].join("\n") & "\n" & said[4] in guide.replace("\r", "")
+  check """<div class="card miss"><pre><code>2d
+  ^</code></pre>
+<p>expected a number of sides after 'd'</p></div>""" in page
 
 test "links go where the guide sends them":
   check """<a href="https://nimblerpg.com/">Nimble</a>""" in page

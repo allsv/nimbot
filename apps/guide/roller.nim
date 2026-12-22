@@ -6,12 +6,11 @@ import happyx
 import nimdice except Node
 import ../enby/markdown
 import ../nimbot/emojis
+from html import Accents, Lines
 
 const
   Names = ["roll", "nimroll", "nimraw"]
-  Accents: array[Accent, string] = ["", "crit", "miss", "pass", "fail"]
   States: array[DieState, string] = ["", "crit", "miss", "dropped"]
-  Lines: array[LineStyle, string] = ["", "total", "small", ""]
 
 proc seed(): uint64 {.
   importjs: "crypto.getRandomValues(new BigUint64Array(1))[0]@".}
