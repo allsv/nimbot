@@ -16,10 +16,16 @@ const
 proc seed(): uint64 {.
   importjs: "crypto.getRandomValues(new BigUint64Array(1))[0]@".}
 proc show(host, child: Node) {.importjs: "#.replaceChildren(#)".}
+proc swapFor(old, fresh: Node) {.importjs: "#.replaceWith(#)".}
 proc first(host: Node, query: cstring): Element {.
   importjs: "#.querySelector(#)".}
 proc examples(host: Node): seq[Element] {.
   importjs: "Array.from(#.previousElementSibling.querySelectorAll('button'))".}
+proc whenDrawn(card: Node, then: proc()) {.importjs: """
+  Promise.race([
+    Promise.allSettled(Array.from(#.querySelectorAll('img'), i => i.decode())),
+    new Promise(done => setTimeout(done, 600))]).then(#)""".}
+  ## Waits for the dice images, but never long.
 proc keepInView(host: Node) {.
   importjs: "#.scrollIntoView({block: 'nearest'})".}
 
@@ -46,7 +52,7 @@ proc card(m: Message): TagRef =
                   {d.text}
               else:
                 tImg(src = "dice/" & emojiName(d.face, d.state) & ".png",
-                     alt = d.text, width = "44", height = "44",
+                     alt = d.text, class = States[d.state], width = "44", height = "44",
                      style = "--i:" & $i)
             if blk.more > 0:
               tSpan(class = "small"):
@@ -89,7 +95,13 @@ proc form(command, dice: string): TagRef =
                enterkeyhint = "go")
       tButton("type" = "submit"):
         "Roll"
-    tDiv(class = "result", role = "status")
+    tDiv(class = "result")
+
+proc chipFor(img: Element): Element =
+  ## The die as a number, when its image cannot load.
+  result = document.createElement("span")
+  result.class = "chip " & $img.class
+  result.textContent = img.getAttribute("alt")
 
 proc mount(host: Element) =
   ## Fills one roller and switches on the examples in the table above it.
@@ -98,10 +110,24 @@ proc mount(host: Element) =
   let box = host.first("[name=dice]")
   box.setAttribute("spellcheck", "false")  # HappyX drops a "false"
 
-  proc roll() =
+  let output = host.first(".result")
+  var latest = 0
+
+  proc roll(byReader = true) =
     let line = "/" & $host.first("[name=command]:checked").value & " " &
                $box.value
-    host.first(".result").show card(runCommand(line, rng))
+    let next = card(runCommand(line, rng))
+    for img in next.querySelectorAll("img"):
+      img.addEventListener("error", proc(e: Event) =
+        e.target.Element.swapFor chipFor(e.target.Element))
+    inc latest
+    let mine = latest
+    next.whenDrawn(proc() =
+      if mine != latest: return  # a newer roll is on its way
+      output.show next
+      if byReader: host.keepInView()
+      # Read aloud from the reader's own first roll on, not at page load.
+      output.setAttribute("role", "status"))
 
   host.first("form").addEventListener("submit", proc(e: Event) =
     e.preventDefault()
@@ -111,8 +137,7 @@ proc mount(host: Element) =
     button.addEventListener("click", proc(e: Event) =
       # not `button`: every handler made in this loop shares it
       box.value = e.currentTarget.Element.getAttribute("data-dice")
-      roll()
-      host.keepInView())
-  roll()
+      roll())
+  roll(byReader = false)
 
 for host in document.querySelectorAll(".roller"): mount(host)

@@ -1,8 +1,10 @@
 ## The user guide's markdown as HTML. It covers only what the guide uses:
 ## anything else raises, so a guide edit can never lose text on the page.
 
-import std/[sequtils, strutils]
+import std/[sequtils, strutils, unicode]
 import nimdice
+
+const PhoneChars = 38  # a code line that fits a 360 px screen
 
 func unknown(line: string) {.noreturn.} =
   raise newException(ValueError, "the guide page cannot draw: " & line)
@@ -137,8 +139,9 @@ func guideHtml*(md: string): string =
       i = start
       while i < lines.len and lines[i] != "```": inc i
       if i == lines.len: unknown(line)
-      result.add "<pre><code>" &
-        lines[start ..< i].join("\n").escaped & "</code></pre>\n"
+      let wide = lines[start ..< i].anyIt(it.runeLen > PhoneChars)
+      result.add (if wide: "<pre class=\"wide\" tabindex=\"0\">" else: "<pre>") &
+        "<code>" & lines[start ..< i].join("\n").escaped & "</code></pre>\n"
       inc i
     elif line[0] == '#':
       let (level, id, text) = heads[head]

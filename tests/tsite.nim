@@ -55,6 +55,10 @@ test "words keep their spaces, and code blocks their layout":
   check "Rounds down on division." in page
   check "2d\n  ^\nexpected a number of sides after 'd'" in page
 
+test "only a code block too long for a phone is set to scroll":
+  check page.count("<pre class=\"wide\" tabindex=\"0\">") == 1
+  check "<pre><code>2d\n" in page
+
 test "links go where the guide sends them":
   check """<a href="https://nimblerpg.com/">Nimble</a>""" in page
 
