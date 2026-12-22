@@ -1,10 +1,9 @@
 ## The user guide's markdown as HTML. It covers only what the guide uses:
 ## anything else raises, so a guide edit can never lose text on the page.
 
-import std/[sequtils, strutils, unicode]
-import nimdice
-
-const PhoneChars = 38  # a code line that fits a 360 px screen
+import std/[parseutils, sequtils, strutils]
+import nimdice, nimdice/faces
+import ../nimbot/emojis
 
 func unknown(line: string) {.noreturn.} =
   raise newException(ValueError, "the guide page cannot draw: " & line)
@@ -94,6 +93,56 @@ func table(rows: seq[string], rollable: bool): string =
     result.add "</tr>\n"
   result.add "</tbody></table></div>\n"
 
+func explained(rows: openArray[string]): string =
+  ## A result as the guide types it, `part  note` on every line, drawn as the
+  ## bot's message with the notes beside it.
+  const Roll = " · ["
+  var accent = ""
+  for row in rows:
+    let gap = row.find("  ")
+    let part = if gap < 0: row else: row[0 ..< gap]
+    let text = part.escaped
+    result.add "<div>"
+    if part == "[dice]":
+      result.add "<dt class=\"faces\">"
+      for line in rows:
+        let at = line.find(Roll)
+        if at < 0: continue
+        var sides, face: int
+        discard line.parseInt(sides, line.find('d') + 1)
+        for value in line[at + Roll.len ..< line.find(']', at)].split(", "):
+          discard value.parseInt(face)
+          let (found, spec) = faceFor(sides, face)
+          if not found: unknown(line)
+          let state = if face == sides: dsPositive
+                      elif face == 1: dsNegative
+                      else: dsNeutral
+          result.add "<img src=\"dice/" & emojiName(spec.key, state) &
+            ".png\" alt=\"" & $face & "\" width=\"44\" height=\"44\">"
+      result.add "</dt>"
+    elif part.startsWith("["):
+      result.add "<dt><span class=\"again\">" & text.strip(chars = {'[', ']'}) &
+        "</span></dt>"
+    elif part.startsWith("Total"):
+      result.add "<dt class=\"total\">" & text & "</dt>"
+    elif Roll in part: result.add "<dt class=\"small\">" & text & "</dt>"
+    else:
+      accent = part.split(' ')[^1].toLowerAscii
+      result.add "<dt>" & text & "</dt>"
+    let note = if gap < 0: "" else: row[gap .. ^1].strip
+    result.add "<dd>" & note.escaped & "</dd></div>\n"
+  result = "<dl class=\"card explained " & accent & "\">\n" & result & "</dl>\n"
+
+func codeBlock(rows: openArray[string]): string =
+  ## Code; or, for what nimbot answers, the message it sends.
+  if rows.len > 0 and rows[0].startsWith("[dice]"): return explained(rows)
+  let error = rows.len > 2 and rows[^2].strip == "^"
+  let code = if error: rows[0 .. ^2] else: rows[0 .. ^1]
+  result = "<pre><code>" & code.join("\n").escaped & "</code></pre>\n"
+  if error:
+    result = "<div class=\"card miss\">" & result & "<p>" & rows[^1].escaped &
+      "</p></div>\n"
+
 func headings(md: string): seq[tuple[level: int, id, text: string]] =
   ## Ids as GitHub makes them, so links work in both places.
   var fenced = false
@@ -173,9 +222,7 @@ func guideHtml*(md: string): string =
       i = start
       while i < lines.len and lines[i].strip != "```": inc i
       if i == lines.len: unknown(line)
-      let wide = lines[start ..< i].anyIt(it.runeLen > PhoneChars)
-      result.add (if wide: "<pre class=\"wide\" tabindex=\"0\">" else: "<pre>") &
-        "<code>" & lines[start ..< i].join("\n").escaped & "</code></pre>\n"
+      result.add codeBlock(lines[start ..< i])
       inc i
     elif line[0] == '#':
       let (level, id, text) = heads[head]

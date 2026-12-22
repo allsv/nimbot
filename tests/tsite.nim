@@ -1,6 +1,7 @@
 ## The guide page: the guide's own words, and rolls the reader can run.
 
 import std/[sequtils, strutils, unittest]
+import nimdice
 import ../apps/guide/html
 
 let
@@ -35,6 +36,8 @@ proc plainMarkdown(md: string): string =
         text = text[0 ..< open] & text[open + 1 ..< at] &
                text[text.find(')', at) + 1 .. ^1]
       text = text.multiReplace(("**", ""), ("`", ""))
+    # In a result the dice are images and the button has no brackets.
+    else: text = text.multiReplace(("[dice]", ""), ("[Roll again]", "Roll again"))
     result.add text.filterIt(it notin Whitespace).join
 
 proc between(s, a, b: string): seq[string] =
@@ -53,11 +56,27 @@ test "words keep their spaces, and code blocks their layout":
   check "use them in any server/DMs/group chats." in page
   check "<strong>Checks:</strong> a d20 is" in page
   check "Rounds down on division." in page
-  check "2d\n  ^\nexpected a number of sides after 'd'" in page
+  check guideHtml("```\na  b\n  c\n```\n") ==
+    "<pre><code>a  b\n  c</code></pre>\n"
 
-test "only a code block too long for a phone is set to scroll":
-  check page.count("<pre class=\"wide\" tabindex=\"0\">") == 1
-  check "<pre><code>2d\n" in page
+test "a result in the guide is drawn as the bot's message, with its notes":
+  let html = guideHtml("```\n[dice]  the dice\nTotal 11  the sum\n" &
+    "✖ MISS\n2d10 · [10, 1]  the roll\n[Roll again]\n```\n")
+  check html.between("src=\"dice/", ".png\" alt=") == @["d10_10_crit", "d10_1_miss"]
+  check html.between(" alt=\"", "\"") == @["10", "1"]
+  check """<dl class="card explained miss">""" in html
+  check """<dt class="total">Total 11</dt><dd>the sum</dd>""" in html
+  check """<span class="again">Roll again</span></dt><dd></dd>""" in html
+  check page.count("<dl ") == 1
+  expect ValueError: discard guideHtml("```\n[dice]\nd6 · [7]\n```\n")
+
+test "the guide's error is the bot's own, drawn as its message":
+  var rng = initRng(1)
+  let said = runCommand("/roll 2d", rng).blocks[0].markdown.splitLines
+  check said[1 .. 2].join("\n") & "\n" & said[4] in guide.replace("\r", "")
+  check """<div class="card miss"><pre><code>2d
+  ^</code></pre>
+<p>expected a number of sides after 'd'</p></div>""" in page
 
 test "links go where the guide sends them":
   check """<a href="https://nimblerpg.com/">Nimble</a>""" in page
