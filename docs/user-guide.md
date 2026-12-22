@@ -25,15 +25,15 @@ Each result has a **Roll again** button, allowing anyone to roll the exact comma
 ## Reading a result
 
 ```
-[dice]                     preview of rolled dice using Dicier font glyphs
-Total 18                   result of the roll
-★ CRIT                     Crit and Miss badges, if applicable
-2d6 adv vic · [6, 4, 2, 6]  the rolled command and results of rolls in text format
+[dice]                         preview of rolled dice using Dicier font glyphs
+Total 18                       result of the roll
+★ CRIT                         Crit and Miss badges, if applicable
+2d6 adv vic · [6, 4, 2, 4, 4]  the rolled command and results of rolls in text format
 [Roll again]
 ```
 
 - Dropped dice are drawn struck through. A rerolled die is replaced by its new roll.
-- Dice previews and coloured bar on the output element are colour-coded by the result (red for lowest roll on the die, purple for highest roll on the die, blue for passing a check in `vs TARGET` rolls, orange for failing a check in `vs TARGET` rolls.
+- Dice previews and coloured bar on the output element are colour-coded by the result (red for lowest roll on the die, purple for highest roll on the die, blue for passing a check in `vs TARGET` rolls, orange for failing a check in `vs TARGET` rolls).
 
 ## Dice notation
 
@@ -67,7 +67,7 @@ Modifiers are added after the die, with no space:
 | `ec` (or `!!`) | explode into the same die, adding to it | `d6ec` |
 | `r` | reroll once on a 1, or on `N` and under with `rN` | `2d6r`, `d10r2` |
 | `rr` | reroll until above 1, or above `N` with `rrN` | `d6rr2` |
-| `sN` (or `>=N`) | count the occurences of dice showing `N` or more instead of summing them | `6d10s8` |
+| `sN` (or `>=N`) | count the occurrences of dice showing `N` or more instead of summing them | `6d10s8` |
 | `fN` | with `s`, subtract the dice showing `N` or less | `6d10s8f1` |
 
 ### After the roll
@@ -86,7 +86,7 @@ Rolling against a DC, repeating the roll and adding labels can be done with addi
 
 - **Checks:** a d20 is interpreted as a check by default. Nat 20s and Nat 1s are highlighted.
 - **Attacks:** every other die is interpreted as an attack. They can crit or miss.
-- **d20 as damage:** you can force the intepreter to treat a d20 as a damage die by starting the roll with `atk`:  `/nimraw atk 2d20`. 
+- **d20 as damage:** you can force the interpreter to treat a d20 as a damage die by starting the roll with `atk`:  `/nimraw atk 2d20`. 
 
 ### Modifiers
 

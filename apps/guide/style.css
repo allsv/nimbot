@@ -351,7 +351,7 @@ section > .card { margin: 0 0 1.5rem; }
   display: grid;
   grid-template-columns: max-content 1fr;
   align-items: center;
-  column-gap: 0.75rem;
+  column-gap: 0.5rem;
   font-size: 1rem;
   line-height: 1.45;
 }
@@ -360,13 +360,13 @@ dt { display: flex; align-items: center; }
 dt.faces { margin: 0; }
 dt::after {
   content: "";
-  flex: 1 0 1.5rem;
+  flex: 1 0 1rem;
   height: 1px;
-  margin-left: 0.75rem;
+  margin-left: 0.5rem;
   background: var(--lead);
 }
 dt:has(+ dd:empty)::after { background: none; }
-dd { margin: 0; }
+dd { margin: 0; font-size: 0.9375rem; text-wrap: balance; }
 /* A picture of Discord's button: it does nothing here, so it never lights up. */
 .again {
   margin-top: 0.625rem;
