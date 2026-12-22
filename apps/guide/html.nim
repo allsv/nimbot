@@ -1,0 +1,165 @@
+## The user guide's markdown as HTML. It covers only what the guide uses:
+## anything else raises, so a guide edit can never lose text on the page.
+
+import std/[sequtils, strutils]
+import nimdice
+
+func unknown(line: string) {.noreturn.} =
+  raise newException(ValueError, "the guide page cannot draw: " & line)
+
+func escaped(s: string): string =
+  s.multiReplace(("&", "&amp;"), ("<", "&lt;"), (">", "&gt;"),
+                 ("\"", "&quot;"))
+
+func exampleRoll*(code: string): tuple[command, dice: string] =
+  ## What clicking `code` rolls; empty when it is not a roll. A Nimble word
+  ## has no dice of its own, so it gets the guide's.
+  if parseRoll(code, prNone).ok: return ("roll", code)
+  if not matchWord(code, 0)[0]: return
+  let dice = if code == "atk": "atk 2d20" else: "2d6 " & code
+  if parseRoll(dice, prHomebrew).ok: result = ("nimroll", dice)
+
+func inline(s: string, rollable = false): string =
+  ## Code, bold and links. A `rollable` code becomes a button, off until the
+  ## page's script is there to answer it.
+  var i = 0
+  while i < s.len:
+    if s[i] == '`':
+      let stop = s.find('`', i + 1)
+      if stop < 0: unknown(s)
+      let text = s[i + 1 ..< stop]
+      let code = "<code>" & text.escaped & "</code>"
+      let dice = if rollable: exampleRoll(text).dice else: ""
+      result.add(
+        if dice == "": code
+        else: "<button type=\"button\" disabled data-dice=\"" &
+              dice.escaped & "\">" & code & "</button>")
+      i = stop + 1
+    elif s.continuesWith("**", i):
+      let stop = s.find("**", i + 2)
+      if stop < 0: unknown(s)
+      result.add "<strong>" & inline(s[i + 2 ..< stop]) & "</strong>"
+      i = stop + 2
+    elif s[i] == '[':
+      let mid = s.find("](", i)
+      let stop = s.find(')', max(mid, i))
+      if mid < 0 or stop < 0 or not s.continuesWith("https://", mid + 2):
+        unknown(s)
+      result.add "<a href=\"" & s[mid + 2 ..< stop].escaped & "\">" &
+        inline(s[i + 1 ..< mid]) & "</a>"
+      i = stop + 1
+    elif s[i] in {'<', '*'} or s.continuesWith("![", i): unknown(s)
+    else:
+      result.add ($s[i]).escaped
+      inc i
+
+func cells(row: string): seq[string] =
+  row.strip.strip(chars = {'|'}).split('|').mapIt(it.strip)
+
+func table(rows: seq[string]): string =
+  ## A table, and a roller below it when it has something to roll.
+  if rows.len < 2 or not rows[1].allCharsInSet({'|', '-', ' '}):
+    unknown(rows[0])
+  let head = cells(rows[0])
+  result = "<div class=\"table\"><table>\n<thead><tr>"
+  for c in head: result.add "<th scope=\"col\">" & inline(c) & "</th>"
+  result.add "</tr></thead>\n<tbody>\n"
+  var first: tuple[command, dice: string]
+  for row in rows[2 .. ^1]:
+    let row = cells(row)
+    if row.len != head.len: unknown(row.join(" | "))
+    result.add "<tr>"
+    for c in row:
+      result.add "<td>" & inline(c, rollable = true) & "</td>"
+      let parts = c.split('`')
+      for k in countup(1, parts.high, 2):
+        if first.dice == "": first = exampleRoll(parts[k])
+    result.add "</tr>\n"
+  result.add "</tbody></table></div>\n"
+  if first.dice != "":
+    result.add "<div class=\"roller\" data-command=\"" & first.command &
+      "\" data-dice=\"" & first.dice.escaped & "\"></div>\n"
+
+func headings(md: string): seq[tuple[level: int, id, text: string]] =
+  ## Ids as GitHub makes them, so links work in both places.
+  var fenced = false
+  for line in md.splitLines:
+    if line.startsWith("```"): fenced = not fenced
+    if fenced or not line.startsWith("#"): continue
+    let level = line.find(' ')
+    if level notin 1 .. 3: unknown(line)
+    let text = line[level + 1 .. ^1].strip
+    var id = text.toLowerAscii.replace(' ', '-')
+    id = id.filterIt(it in Letters + Digits + {'-'}).join
+    let same = result.countIt(it.id == id or it.id.startsWith(id & "-") and
+                              it.id[id.len + 1 .. ^1].allCharsInSet(Digits))
+    if same > 0: id.add "-" & $same
+    result.add (level, id, text)
+
+func contentsHtml*(md: string): string =
+  ## Links to every section, the page title left out.
+  result = "<ul>\n"
+  for (level, id, text) in headings(md):
+    if level == 1: continue
+    result.add (if level == 3: "<li class=\"sub\">" else: "<li>") &
+      "<a href=\"#" & id & "\">" & inline(text) & "</a></li>\n"
+  result.add "</ul>\n"
+
+func guideHtml*(md: string): string =
+  let lines = md.splitLines
+  let heads = headings(md)
+  var head = 0
+  var i = 0
+
+  func isText(line: string): bool =
+    ## A line that carries on the paragraph or list item above it.
+    line.strip.len > 0 and line[0] notin {'#', '|'} and
+      not line.startsWith("```") and not line.startsWith("- ")
+
+  func checked(line: string): string =
+    ## A line of prose, once it is clear that it is not markdown.
+    result = line.strip
+    if result[0] in {'>', '#'} or result.startsWith("- ") or
+        result.startsWith("---") or result.startsWith("===") or
+        result[0] in Digits and result.strip(trailing = false,
+          chars = Digits).startsWith(". "):
+      unknown(line)
+
+  while i < lines.len:
+    let line = lines[i]
+    if line.strip.len == 0: inc i
+    elif line.startsWith("```"):
+      let start = i + 1
+      i = start
+      while i < lines.len and lines[i] != "```": inc i
+      if i == lines.len: unknown(line)
+      result.add "<pre><code>" &
+        lines[start ..< i].join("\n").escaped & "</code></pre>\n"
+      inc i
+    elif line[0] == '#':
+      let (level, id, text) = heads[head]
+      result.add "<h" & $level & " id=\"" & id & "\">" & inline(text) &
+        "</h" & $level & ">\n"
+      inc head
+      inc i
+    elif line[0] == '|':
+      let start = i
+      while i < lines.len and lines[i].startsWith("|"): inc i
+      result.add table(lines[start ..< i])
+    elif line.startsWith("- "):
+      result.add "<ul>\n"
+      while i < lines.len and lines[i].startsWith("- "):
+        var item = @[lines[i][2 .. ^1].strip]
+        inc i
+        while i < lines.len and lines[i].isText:
+          item.add lines[i].checked
+          inc i
+        result.add "<li>" & inline(item.join("\n")) & "</li>\n"
+      result.add "</ul>\n"
+    else:
+      if line[0] == ' ': unknown(line)
+      var text: seq[string]
+      while i < lines.len and lines[i].isText:
+        text.add lines[i].checked
+        inc i
+      result.add "<p>" & inline(text.join("\n")) & "</p>\n"

@@ -1,0 +1,101 @@
+## The guide page: the guide's own words, and rolls the reader can run.
+
+import std/[sequtils, strutils, unittest]
+import ../apps/guide/html
+
+let
+  guide = readFile("docs/user-guide.md")
+  page = guideHtml(guide)
+
+proc plain(html: string): string =
+  ## The text a reader sees, without spaces and line breaks.
+  var inTag = false
+  for c in html:
+    if c == '<': inTag = true
+    elif c == '>': inTag = false
+    elif not inTag and c notin Whitespace: result.add c
+  result.multiReplace(("&lt;", "<"), ("&gt;", ">"), ("&quot;", "\""),
+                      ("&amp;", "&"))
+
+proc plainMarkdown(md: string): string =
+  var fenced = false
+  for line in md.splitLines:
+    if line.startsWith("```"):
+      fenced = not fenced
+      continue
+    var text = line
+    if not fenced:
+      if text.startsWith("|"):
+        if text.allCharsInSet({'|', '-', ' '}): continue
+        text = text.replace("|")
+      elif text.startsWith("- "): text = text[2 .. ^1]
+      elif text.startsWith("#"): text = text.strip(trailing = false, chars = {'#'})
+      while (let at = text.find("](http"); at >= 0):
+        let open = text.rfind('[', 0, at)
+        text = text[0 ..< open] & text[open + 1 ..< at] &
+               text[text.find(')', at) + 1 .. ^1]
+      text = text.multiReplace(("**", ""), ("`", ""))
+    result.add text.filterIt(it notin Whitespace).join
+
+proc between(s, a, b: string): seq[string] =
+  ## Every stretch of `s` between an `a` and the next `b`.
+  var i = s.find(a)
+  while i >= 0:
+    let start = i + a.len
+    let stop = s.find(b, start)
+    result.add s[start ..< stop]
+    i = s.find(a, stop)
+
+test "the page holds every character of the guide, in order":
+  check page.plain == guide.plainMarkdown
+
+test "words keep their spaces, and code blocks their layout":
+  check "use them in any server/DMs/group chats." in page
+  check "<strong>Checks:</strong> a d20 is" in page
+  check "Rounds down on division." in page
+  check "2d\n  ^\nexpected a number of sides after 'd'" in page
+
+test "links go where the guide sends them":
+  check """<a href="https://nimblerpg.com/">Nimble</a>""" in page
+
+test "every contents entry leads to its own heading":
+  let ids = page.between(" id=\"", "\"")
+  let links = contentsHtml(guide).between("href=\"#", "\"")
+  check ids.len == ids.deduplicate.len
+  check links == ids[1 .. ^1]  # the page title is not an entry
+  check links.len == 16
+
+test "each table of rolls gets a roller on its first example":
+  check page.count("<table>") == 5
+  check page.between("""<div class="roller" """, ">") == @[
+    """data-command="roll" data-dice="d20"""",
+    """data-command="roll" data-dice="2d20k"""",
+    """data-command="roll" data-dice="d20+5 vs 15"""",
+    """data-command="nimroll" data-dice="2d6 adv""""]
+
+test "the examples in the tables can be rolled":
+  let examples = page.between("data-dice=\"", "\"")
+  for e in ["d100", "dF", "d88", "d34", "4d6k3", "d10e9", "6d10s8f1",
+            "4d6dl x6", "2d6[fire] + 1d4[cold]", "2d6 dis3", "2d6 nomiss",
+            "atk 2d20"]:
+    checkpoint e
+    check e in examples
+  # buttons stay off until the script that answers them has loaded
+  check page.count("<button ") == page.count("disabled data-dice")
+
+test "a spelling on its own is not a roll":
+  for code in ["k", "eN", "vs N", "[text]", "/nroll", "any size"]:
+    checkpoint code
+    check exampleRoll(code).dice == ""
+
+test "what is typed in the guide is never markup":
+  check guideHtml("a `<b>` & \"c\"\n") ==
+    "<p>a <code>&lt;b&gt;</code> &amp; &quot;c&quot;</p>\n"
+
+test "markdown the page cannot draw stops the build":
+  for md in ["> quote", "1. one", "<b>bold</b>", "![x](https://y.z)",
+             "    indented", "a ** b", "a ` b", "#### deep", "```\nopen",
+             "|a|b|\n|---|---|\n|1|", "[x](javascript:y)", "a\n---",
+             "- a\n  - b", "* star"]:
+    checkpoint md
+    expect ValueError: discard guideHtml(md)
