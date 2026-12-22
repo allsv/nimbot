@@ -69,6 +69,19 @@ test "every contents entry leads to its own heading":
   check links == ids[1 .. ^1]  # the page title is not an entry
   check links.len == 16
 
+test "headings that look alike get links of their own":
+  let ids = guideHtml("## Step 1\n## Step\n## Step\n").between(" id=\"", "\"")
+  check ids.deduplicate.len == 3
+
+test "a space after a code block's last line does not keep it open":
+  check guideHtml("```\na\n``` \nb\n") == "<pre><code>a</code></pre>\n<p>b</p>\n"
+
+test "the page's description is the first sentence, without markup":
+  check page.firstSentence == "nimbot is a dice roller for Discord."
+  check guideHtml("# t\nA **bold**\n[link](https://y.z) \"q\".\nMore. End.\n")
+    .firstSentence == "A bold link &quot;q&quot;."
+  check guideHtml("One line\n").firstSentence == "One line"
+
 test "each table of rolls gets a roller on its first example":
   check page.count("<table>") == 5
   check page.between("""<div class="roller" """, ">") == @[
@@ -104,6 +117,9 @@ test "markdown the page cannot draw stops the build":
   for md in ["> quote", "1. one", "<b>bold</b>", "![x](https://y.z)",
              "    indented", "a ** b", "a ` b", "#### deep", "```\nopen",
              "|a|b|\n|---|---|\n|1|", "[x](javascript:y)", "a\n---",
-             "- a\n  - b", "* star"]:
+             "- a\n  - b", "* star", "#1 tip: roll", "[x](https://y.z/a_(b))",
+             "[x](https://y.z \"title\")", "- a\n  ```\n  b\n  ```",
+             "- a\n  | b |", "1) one", "+ one", "_soft_", "~~old~~",
+             "two  \nlines", "two\\\nlines", "``4d6``", "- 1. one", "- "]:
     checkpoint md
     expect ValueError: discard guideHtml(md)

@@ -28,7 +28,7 @@ func inline(s: string, rollable = false): string =
   while i < s.len:
     if s[i] == '`':
       let stop = s.find('`', i + 1)
-      if stop < 0: unknown(s)
+      if stop <= i + 1: unknown(s)
       let text = s[i + 1 ..< stop]
       let code = "<code>" & text.escaped & "</code>"
       let dice = if rollable: exampleRoll(text).dice else: ""
@@ -51,10 +51,12 @@ func inline(s: string, rollable = false): string =
       let stop = s.find(')', max(mid, i))
       if mid < 0 or stop < 0 or not s.continuesWith("https://", mid + 2):
         unknown(s)
-      result.add "<a href=\"" & s[mid + 2 ..< stop].escaped & "\">" &
+      let url = s[mid + 2 ..< stop]
+      if url.anyIt(it in {'(', '"'} + Whitespace): unknown(s)
+      result.add "<a href=\"" & url.escaped & "\">" &
         inline(s[i + 1 ..< mid]) & "</a>"
       i = stop + 1
-    elif s[i] in {'<', '*'} or s.continuesWith("![", i): unknown(s)
+    elif s[i] in {'<', '*', '_', '~', '\\'} or s.continuesWith("![", i): unknown(s)
     else:
       result.add ($s[i]).escaped
       inc i
@@ -93,14 +95,28 @@ func headings(md: string): seq[tuple[level: int, id, text: string]] =
     if line.startsWith("```"): fenced = not fenced
     if fenced or not line.startsWith("#"): continue
     let level = line.find(' ')
-    if level notin 1 .. 3: unknown(line)
+    if level notin 1 .. 3 or line[0 ..< level] != '#'.repeat(level):
+      unknown(line)
     let text = line[level + 1 .. ^1].strip
     var id = text.toLowerAscii.replace(' ', '-')
     id = id.filterIt(it in Letters + Digits + {'-'}).join
-    let same = result.countIt(it.id == id or it.id.startsWith(id & "-") and
-                              it.id[id.len + 1 .. ^1].allCharsInSet(Digits))
-    if same > 0: id.add "-" & $same
+    let slug = id
+    var n = 0
+    while result.anyIt(it.id == id):
+      inc n
+      id = slug & "-" & $n
     result.add (level, id, text)
+
+func firstSentence*(page: string): string =
+  ## How the page opens, as plain text that is safe in an attribute.
+  let start = page.find("<p>")
+  var tag = false
+  for c in page[start ..< page.find("</p>", start)]:
+    if c == '<': tag = true
+    elif c == '>': tag = false
+    elif not tag: result.add (if c == '\n': ' ' else: c)
+  let stop = result.find(". ")
+  if stop >= 0: result.setLen stop + 1
 
 func contentsHtml*(md: string): string =
   ## Links to every section, the page title left out.
@@ -125,10 +141,12 @@ func guideHtml*(md: string): string =
   func checked(line: string): string =
     ## A line of prose, once it is clear that it is not markdown.
     result = line.strip
-    if result[0] in {'>', '#'} or result.startsWith("- ") or
-        result.startsWith("---") or result.startsWith("===") or
-        result[0] in Digits and result.strip(trailing = false,
-          chars = Digits).startsWith(". "):
+    if result.len == 0 or line.endsWith("  "): unknown(line)
+    for mark in [">", "#", "|", "- ", "+ ", "---", "===", "```"]:
+      if result.startsWith(mark): unknown(line)
+    let afterNumber = result.strip(trailing = false, chars = Digits)
+    if result[0] in Digits and
+        (afterNumber.startsWith(". ") or afterNumber.startsWith(") ")):
       unknown(line)
 
   while i < lines.len:
@@ -137,7 +155,7 @@ func guideHtml*(md: string): string =
     elif line.startsWith("```"):
       let start = i + 1
       i = start
-      while i < lines.len and lines[i] != "```": inc i
+      while i < lines.len and lines[i].strip != "```": inc i
       if i == lines.len: unknown(line)
       let wide = lines[start ..< i].anyIt(it.runeLen > PhoneChars)
       result.add (if wide: "<pre class=\"wide\" tabindex=\"0\">" else: "<pre>") &
@@ -156,7 +174,7 @@ func guideHtml*(md: string): string =
     elif line.startsWith("- "):
       result.add "<ul>\n"
       while i < lines.len and lines[i].startsWith("- "):
-        var item = @[lines[i][2 .. ^1].strip]
+        var item = @[lines[i][2 .. ^1].checked]
         inc i
         while i < lines.len and lines[i].isText:
           item.add lines[i].checked

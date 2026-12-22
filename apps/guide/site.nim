@@ -14,7 +14,8 @@ const
     "assets/brand/nimbot-icon-dark.svg",
     "assets/brand/nimbot-banner.png",
     "assets/fonts/NotoSans-Regular-latin.woff",
-    "assets/fonts/NotoSans-Bold-latin.woff"]
+    "assets/fonts/NotoSans-Bold-latin.woff",
+    "assets/fonts/NotoSans-OFL.txt"]
   Shell = """<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -62,12 +63,9 @@ when isMainModule:
   let md = readFile("docs/user-guide.md")
   let title = md.splitLines[0].strip(chars = {'#', ' '})
   let page = guideHtml(md)
-  # The guide's own first sentence, for search results and link previews.
-  let start = page.find("<p>") + "<p>".len
-  let about = page[start .. page.find(". ", start)]
   createDir(Out / "dice")
   writeFile(Out / "index.html", Shell % [
-    "title", title, "about", about, "url", Url,
+    "title", title, "about", page.firstSentence, "url", Url,
     "style", readFile("apps/guide/style.css"),
     "contents", contentsHtml(md), "guide", page])
   for f in Assets: copyFileToDir(f, Out)
