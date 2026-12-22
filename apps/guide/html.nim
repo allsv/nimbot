@@ -17,6 +17,7 @@ func exampleRoll*(code: string): tuple[command, dice: string] =
   ## What clicking `code` rolls; empty when it is not a roll. A Nimble word
   ## has no dice of its own, so it gets the guide's.
   if parseRoll(code, prNone).ok: return ("roll", code)
+  if parseRoll(code, prHomebrew).ok: return ("nimroll", code)
   if not matchWord(code, 0)[0]: return
   let dice = if code == "atk": "atk 2d20" else: "2d6 " & code
   if parseRoll(dice, prHomebrew).ok: result = ("nimroll", dice)
@@ -31,20 +32,24 @@ func inline(s: string, rollable = false): string =
       if stop <= i + 1: unknown(s)
       let text = s[i + 1 ..< stop]
       let code = "<code>" & text.escaped & "</code>"
-      let dice = if rollable: exampleRoll(text).dice else: ""
+      let (command, dice) = exampleRoll(text)
       i = stop + 1
-      if dice == "": result.add code
+      if dice == "" or not rollable: result.add code
       else:
-        # A line may break after any button, so a comma is tied to its own.
-        let comma = if s.continuesWith(",", i): "," else: ""
-        i += comma.len
         result.add "<span class=\"roll\"><button type=\"button\" disabled " &
-          "data-dice=\"" & dice.escaped & "\">" & code & "</button>" &
-          comma & "</span>"
+          "data-dice=\"" & dice.escaped & "\"" &
+          (if command == "roll": "" else: " data-command=\"" & command & "\"") &
+          ">" & code & "</button>"
+        # A line may break after any button, so a comma is tied to its own.
+        if i < s.len and s[i] in {',', '.'}:
+          result.add s[i]
+          inc i
+        result.add "</span>"
     elif s.continuesWith("**", i):
       let stop = s.find("**", i + 2)
       if stop < 0: unknown(s)
-      result.add "<strong>" & inline(s[i + 2 ..< stop]) & "</strong>"
+      result.add "<strong>" & inline(s[i + 2 ..< stop], rollable) &
+        "</strong>"
       i = stop + 2
     elif s[i] == '[':
       let mid = s.find("](", i)
@@ -64,29 +69,30 @@ func inline(s: string, rollable = false): string =
 func cells(row: string): seq[string] =
   row.strip.strip(chars = {'|'}).split('|').mapIt(it.strip)
 
-func table(rows: seq[string]): string =
-  ## A table, and a roller below it when it has something to roll.
+func firstExample(section: openArray[string]): tuple[command, dice: string] =
+  ## The first roll in a section's tables; empty when it has none.
+  for line in section:
+    if line.startsWith("#"): return
+    if not line.startsWith("|"): continue
+    let parts = line.split('`')
+    for k in countup(1, parts.high, 2):
+      result = exampleRoll(parts[k])
+      if result.dice != "": return
+
+func table(rows: seq[string], rollable: bool): string =
   if rows.len < 2 or not rows[1].allCharsInSet({'|', '-', ' '}):
     unknown(rows[0])
   let head = cells(rows[0])
   result = "<div class=\"table\"><table>\n<thead><tr>"
   for c in head: result.add "<th scope=\"col\">" & inline(c) & "</th>"
   result.add "</tr></thead>\n<tbody>\n"
-  var first: tuple[command, dice: string]
   for row in rows[2 .. ^1]:
     let row = cells(row)
     if row.len != head.len: unknown(row.join(" | "))
     result.add "<tr>"
-    for c in row:
-      result.add "<td>" & inline(c, rollable = true) & "</td>"
-      let parts = c.split('`')
-      for k in countup(1, parts.high, 2):
-        if first.dice == "": first = exampleRoll(parts[k])
+    for c in row: result.add "<td>" & inline(c, rollable) & "</td>"
     result.add "</tr>\n"
   result.add "</tbody></table></div>\n"
-  if first.dice != "":
-    result.add "<div class=\"roller\" data-command=\"" & first.command &
-      "\" data-dice=\"" & first.dice.escaped & "\"></div>\n"
 
 func headings(md: string): seq[tuple[level: int, id, text: string]] =
   ## Ids as GitHub makes them, so links work in both places.
@@ -128,10 +134,13 @@ func contentsHtml*(md: string): string =
   result.add "</ul>\n"
 
 func guideHtml*(md: string): string =
+  ## A section for every heading. One whose table has rolls to try ends with a
+  ## roller, which answers every example in the section.
   let lines = md.splitLines
   let heads = headings(md)
   var head = 0
   var i = 0
+  var example: tuple[command, dice: string]  # the open section's first
 
   func isText(line: string): bool =
     ## A line that carries on the paragraph or list item above it.
@@ -149,8 +158,15 @@ func guideHtml*(md: string): string =
         (afterNumber.startsWith(". ") or afterNumber.startsWith(") ")):
       unknown(line)
 
+  func sectionEnd(): string =
+    if example.dice != "":
+      result = "<div class=\"roller\" data-command=\"" & example.command &
+        "\" data-dice=\"" & example.dice.escaped & "\"></div>\n"
+    if head > 0: result.add "</section>\n"
+
   while i < lines.len:
     let line = lines[i]
+    let rollable = example.dice != ""
     if line.strip.len == 0: inc i
     elif line.startsWith("```"):
       let start = i + 1
@@ -163,14 +179,16 @@ func guideHtml*(md: string): string =
       inc i
     elif line[0] == '#':
       let (level, id, text) = heads[head]
-      result.add "<h" & $level & " id=\"" & id & "\">" & inline(text) &
+      result.add sectionEnd()
+      example = firstExample(lines.toOpenArray(i + 1, lines.high))
+      result.add "<section>\n<h" & $level & " id=\"" & id & "\">" & inline(text) &
         "</h" & $level & ">\n"
       inc head
       inc i
     elif line[0] == '|':
       let start = i
       while i < lines.len and lines[i].startsWith("|"): inc i
-      result.add table(lines[start ..< i])
+      result.add table(lines[start ..< i], rollable)
     elif line.startsWith("- "):
       result.add "<ul>\n"
       while i < lines.len and lines[i].startsWith("- "):
@@ -179,7 +197,7 @@ func guideHtml*(md: string): string =
         while i < lines.len and lines[i].isText:
           item.add lines[i].checked
           inc i
-        result.add "<li>" & inline(item.join("\n")) & "</li>\n"
+        result.add "<li>" & inline(item.join("\n"), rollable) & "</li>\n"
       result.add "</ul>\n"
     else:
       if line[0] == ' ': unknown(line)
@@ -187,4 +205,5 @@ func guideHtml*(md: string): string =
       while i < lines.len and lines[i].isText:
         text.add lines[i].checked
         inc i
-      result.add "<p>" & inline(text.join("\n")) & "</p>\n"
+      result.add "<p>" & inline(text.join("\n"), rollable) & "</p>\n"
+  result.add sectionEnd()
