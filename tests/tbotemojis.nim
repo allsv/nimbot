@@ -62,12 +62,12 @@ test "every face keeps its number":
   for f in allFaces():
     if f.key.startsWith("shape-") or f.key == "df-blank": continue
     let img = emojiImage(font.bakeFace(f, 128), dsNeutral)
-    var dark = 0
+    var dark: array[2, int]  # left and right, so no digit goes missing
     for y in 32 ..< 96:
       for x in 32 ..< 96:
-        if img[x, y] == DieEdge: inc dark
+        if img[x, y] == DieEdge: inc dark[ord(x >= 64)]
     checkpoint f.key & ": " & $dark
-    check dark > 60
+    check min(dark) > 60
 
 test "pass and fail colours read on both Discord themes":
   for c in [Pass, Fail]:
