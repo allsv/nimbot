@@ -128,7 +128,7 @@ func explained(rows: openArray[string]): string =
       let tag = if s.strike: "s" elif s.bold: "b" else: ""
       text.add (if tag == "": s.text.escaped
                 else: "<" & tag & ">" & s.text.escaped & "</" & tag & ">")
-    parts.add "<dt class=\"" & Lines[style] & "\"><span>" & text & "</span></dt>"
+    parts.add "<dt class=\"" & Lines[style] & "\">" & text & "</dt>"
   parts.add "<dt><span class=\"again\">Roll again</span></dt>"
   result = "<dl class=\"card explained " & Accents[message.accent] & "\">\n"
   for i, part in parts:

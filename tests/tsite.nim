@@ -65,8 +65,8 @@ test "the guide's sample result is one the bot can send, drawn as its message":
   check card[0].between("src=\"dice/", ".png\" alt=") ==
     @["d6_6_crit", "d6_4", "d6_2_drop", "d6_4", "d6_4"]
   check card[0].between(" alt=\"", "\"") == @["6", "4", "2", "4", "4"]
-  check "<span>2d6 adv vic · [<b>6</b>, 4, <s>2</s>, 4, 4]</span>" in card[0]
-  check """<dt class="total"><span>Total 18</span></dt><dd>result of the roll</dd>""" in card[0]
+  check """<dt class="small">2d6 adv vic · [<b>6</b>, 4, <s>2</s>, 4, 4]</dt>""" in card[0]
+  check """<dt class="total">Total 18</dt><dd>result of the roll</dd>""" in card[0]
   check """<span class="again">Roll again</span></dt><dd></dd>""" in card[0]
   # advantage always drops a die, so this one cannot be rolled
   expect ValueError:
