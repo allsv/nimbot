@@ -74,7 +74,7 @@ test "the picker lists matching commands":
   check input.startsWith("/nimraw")
 
 test "review focus: dice without an image show their number":
-  rollOnce("/roll d1000")  # faces above 99 have no image
+  rollOnce("/roll d1000000")  # only faces 1 to 99 have an image
   let shown = dieTexts()
   check shown.len == 1 and shown[0].allCharsInSet(Digits)
 
